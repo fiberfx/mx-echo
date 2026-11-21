@@ -13,7 +13,7 @@ import (
 )
 
 // Allocations per routed request with an observer whose sink keeps nothing, measured on the stand.
-const observedAllocs = 0 // not measured yet: the spike's first stand run sets it
+const observedAllocs = 0 // stand runs spike-2 and spike-full (20261121T085411Z), a5eaffa: static and param pass at 0
 
 // countingSink keeps nothing of an observation and counts its calls.
 type countingSink struct {

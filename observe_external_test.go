@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/fiberfx/mx-echo/v6"
@@ -296,5 +297,359 @@ func TestObservedRouteName(t *testing.T) {
 	if o.Admission != observe.Routed || o.Pattern != "/direct" || o.Handler != observe.None {
 		t.Errorf("a route added through Router(): admission %s, pattern %q, handler %q; want routed, /direct, none",
 			o.Admission, o.Pattern, o.Handler)
+	}
+}
+
+// namedRequest is the name each layer read for one request.
+type namedRequest struct {
+	pre          reqid.ID
+	use          reqid.ID
+	handler      reqid.ID
+	errorHandler reqid.ID
+	observed     reqid.ID
+}
+
+// serveNamed sends one request through a Pre middleware, a Use middleware, a handler that returns an error
+// and an error handler, and returns the name each of them read with the name the observation carries.
+func serveNamed(t *testing.T, observer observe.Observer) namedRequest {
+	t.Helper()
+	sink := &observations{}
+	observer.Sink = sink
+	var named namedRequest
+	e := echo.NewWithConfig(echo.Config{
+		Observer: observer,
+		HTTPErrorHandler: func(c *echo.Context, err error) {
+			named.errorHandler = c.RequestID()
+			echo.DefaultHTTPErrorHandler(false)(c, err)
+		},
+	})
+	e.Pre(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			named.pre = c.RequestID()
+			return next(c)
+		}
+	})
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			named.use = c.RequestID()
+			return next(c)
+		}
+	})
+	e.POST("/orders", func(c *echo.Context) error {
+		named.handler = c.RequestID()
+		return echo.NewHTTPError(http.StatusBadRequest, "refused")
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(`{"same":"body"}`))
+	_, o := observeOne(t, e, sink, req)
+	named.observed = o.ID
+	return named
+}
+
+// checkNamedOnce is the assertion of TestNamedOnce: every layer of a request read one name, the name is not
+// zero, and no two requests have the same one.
+func checkNamedOnce(requests []namedRequest) error {
+	names := map[reqid.ID]bool{}
+	for i, r := range requests {
+		if r.pre.IsZero() {
+			return fmt.Errorf("request %d has no name before the first middleware", i)
+		}
+		if r.use != r.pre || r.handler != r.pre || r.errorHandler != r.pre || r.observed != r.pre {
+			return fmt.Errorf("request %d: Pre read %s, Use %s, the handler %s, the error handler %s, the observation %s",
+				i, r.pre, r.use, r.handler, r.errorHandler, r.observed)
+		}
+		if names[r.pre] {
+			return fmt.Errorf("request %d has the name of an earlier request, %s", i, r.pre)
+		}
+		names[r.pre] = true
+	}
+	return nil
+}
+
+// TestNamedOnce is row FC-1: a request is named once, before the first middleware, every layer reads that one
+// name, and two requests that are the same in every byte get two names.
+func TestNamedOnce(t *testing.T) {
+	requests := []namedRequest{serveNamed(t, observe.Observer{}), serveNamed(t, observe.Observer{})}
+	for range 100 {
+		requests = append(requests, serveNamed(t, observe.Observer{}))
+	}
+	if err := checkNamedOnce(requests); err != nil {
+		t.Error(err)
+	}
+
+	t.Run("no observer, no name", func(t *testing.T) {
+		e := echo.New()
+		named := true
+		e.GET("/", func(c *echo.Context) error {
+			named = !c.RequestID().IsZero()
+			return c.NoContent(http.StatusNoContent)
+		})
+		e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+		if named {
+			t.Error("a request has a name with no observer set")
+		}
+	})
+
+	t.Run("a Mint that returns the zero ID leaves the request unnamed", func(t *testing.T) {
+		r := serveNamed(t, observe.Observer{Mint: func() reqid.ID { return reqid.ID{} }})
+		if r != (namedRequest{}) {
+			t.Errorf("a layer read a name the source did not give: %+v", r)
+		}
+		line := string(observe.Observation{ID: r.observed}.AppendJSON(nil))
+		if !strings.Contains(line, `"id":"none"`) {
+			t.Errorf("the unnamed request is written %s, want \"id\":\"none\"", line)
+		}
+	})
+}
+
+// TestNamedOnceViolation gives the Echo a source that returns one name for every request: "two requests, two
+// names" must fail. It also feeds the assertion a layer that read another name.
+func TestNamedOnceViolation(t *testing.T) {
+	constant := observe.Observer{Mint: func() reqid.ID { return reqid.New(1, 1) }}
+	if checkNamedOnce([]namedRequest{serveNamed(t, constant), serveNamed(t, constant)}) == nil {
+		t.Error("two requests with one name passed the check")
+	}
+	one := serveNamed(t, observe.Observer{})
+	one.handler = reqid.New(2, 2)
+	if checkNamedOnce([]namedRequest{one}) == nil {
+		t.Error("a handler that read another name passed the check")
+	}
+	if checkNamedOnce([]namedRequest{{}}) == nil {
+		t.Error("a request with no name passed the check")
+	}
+}
+
+// observedOnce is one request's observations with the response's status at the moment each was made.
+type observedOnce struct {
+	seen            []observe.Observation
+	statusAtObserve []int
+}
+
+// checkOneObservation is the assertion of TestOneObservation: one observation, made after the response's
+// status was written, with the registered pattern.
+func checkOneObservation(got observedOnce, pattern string, status int) error {
+	if len(got.seen) != 1 {
+		return fmt.Errorf("%d observations, want 1", len(got.seen))
+	}
+	o := got.seen[0]
+	if o.Pattern != pattern {
+		return fmt.Errorf("pattern %q, want %q", o.Pattern, pattern)
+	}
+	if status != 0 && (got.statusAtObserve[0] != status || o.Status != status || !o.Committed) {
+		return fmt.Errorf("observed status %d (committed %v) while the response had %d, want %d written before the observation",
+			o.Status, o.Committed, got.statusAtObserve[0], status)
+	}
+	return nil
+}
+
+// TestOneObservation is row FC-13: the sink is called once per request, after the error handler wrote, with
+// the registered pattern and never the path; a panic that nothing recovers is observed too.
+func TestOneObservation(t *testing.T) {
+	var rec *httptest.ResponseRecorder
+	var got observedOnce
+	sink := observe.SinkFunc(func(o observe.Observation) {
+		got.seen = append(got.seen, o)
+		got.statusAtObserve = append(got.statusAtObserve, rec.Code)
+	})
+	e := echo.NewWithConfig(echo.Config{Observer: observe.Observer{Sink: sink}})
+	e.GET("/users/:id", func(c *echo.Context) error {
+		switch c.Param("id") {
+		case "refused":
+			return echo.NewHTTPError(http.StatusBadRequest, "refused")
+		case "panics":
+			panic("boom")
+		}
+		return c.String(http.StatusOK, c.Param("id"))
+	})
+
+	tests := []struct {
+		name    string
+		path    string
+		pattern string
+		status  int
+		panics  bool
+	}{
+		{"a match", "/users/42", "/users/:id", http.StatusOK, false},
+		{"an error from the handler", "/users/refused", "/users/:id", http.StatusBadRequest, false},
+		{"an unknown path", "/nowhere", observe.None, http.StatusNotFound, false},
+		{"a panic that nothing recovers", "/users/panics", "/users/:id", 0, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec = httptest.NewRecorder()
+			got = observedOnce{}
+			panicked := func() (panicked bool) {
+				defer func() { panicked = recover() != nil }()
+				e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+				return false
+			}()
+			if panicked != tc.panics {
+				t.Fatalf("panicked %v, want %v", panicked, tc.panics)
+			}
+			if err := checkOneObservation(got, tc.pattern, tc.status); err != nil {
+				t.Error(err)
+			}
+			if tc.panics && len(got.seen) == 1 && !got.seen[0].Panicked {
+				t.Error("the observation of the panic does not say so")
+			}
+		})
+	}
+}
+
+// TestOneObservationViolation feeds the assertion no observation for the panic, the path in place of the
+// pattern, two observations, and an observation made before the status was written.
+func TestOneObservationViolation(t *testing.T) {
+	routed := observe.Observation{Pattern: "/users/:id", Status: http.StatusBadRequest, Committed: true}
+	asPath := routed
+	asPath.Pattern = "/users/42"
+	violations := []struct {
+		name string
+		got  observedOnce
+	}{
+		{"no observation of the panic", observedOnce{}},
+		{"the path as the pattern", observedOnce{[]observe.Observation{asPath}, []int{http.StatusBadRequest}}},
+		{"two observations", observedOnce{[]observe.Observation{routed, routed}, []int{http.StatusBadRequest, http.StatusBadRequest}}},
+		{"an observation before the error handler wrote", observedOnce{[]observe.Observation{routed}, []int{http.StatusOK}}},
+	}
+	for _, v := range violations {
+		if checkOneObservation(v.got, "/users/:id", http.StatusBadRequest) == nil {
+			t.Errorf("%s passed the check", v.name)
+		}
+	}
+	good := observedOnce{[]observe.Observation{routed}, []int{http.StatusBadRequest}}
+	if err := checkOneObservation(good, "/users/:id", http.StatusBadRequest); err != nil {
+		t.Errorf("the true observation was refused: %v", err)
+	}
+}
+
+// checkKindAndStatus is the assertion of TestKindAndStatus: the kind and the wire status, each as observed.
+func checkKindAndStatus(o observe.Observation, kind outcome.Kind, status int) error {
+	if o.Kind != kind || o.Status != status {
+		return fmt.Errorf("kind %s with status %d, want %s with %d", o.Kind, o.Status, kind, status)
+	}
+	return nil
+}
+
+// TestKindAndStatus is row K5: the kind follows the error when one was returned and the wire status when none
+// was, and the observation carries both, under an error handler of the service's own.
+func TestKindAndStatus(t *testing.T) {
+	sink := &observations{}
+	e := echo.NewWithConfig(echo.Config{
+		Observer: observe.Observer{Sink: sink},
+		HTTPErrorHandler: func(c *echo.Context, err error) {
+			if r, _ := echo.UnwrapResponse(c.Response()); r != nil && r.Committed {
+				return
+			}
+			if errors.Is(err, echo.ErrNotFound) {
+				_ = c.HTML(http.StatusOK, "<p>nothing here, and that is fine</p>") // a soft 404
+				return
+			}
+			_ = c.NoContent(http.StatusInternalServerError)
+		},
+	})
+	e.GET("/written-then-failed", func(c *echo.Context) error {
+		if err := c.String(http.StatusOK, "written"); err != nil {
+			return err
+		}
+		return errors.New("failed after the answer")
+	})
+	e.GET("/failed-in-silence", func(c *echo.Context) error {
+		return c.NoContent(http.StatusInternalServerError)
+	})
+
+	tests := []struct {
+		name   string
+		path   string
+		kind   outcome.Kind
+		status int
+	}{
+		{"an error after a 200 was written", "/written-then-failed", outcome.WorkerFailure, http.StatusOK},
+		{"no error and a 500 on the wire", "/failed-in-silence", outcome.WorkerFailure, http.StatusInternalServerError},
+		{"an unknown path answered 200 by the error handler", "/nowhere", outcome.AdmissionRefusal, http.StatusOK},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, o := observeOne(t, e, sink, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			if rec.Code != tc.status {
+				t.Errorf("the response's status is %d, want %d", rec.Code, tc.status)
+			}
+			if err := checkKindAndStatus(o, tc.kind, tc.status); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// TestKindAndStatusViolation feeds the assertion a kind that followed the wire status although an error was
+// returned.
+func TestKindAndStatusViolation(t *testing.T) {
+	byStatus := observe.Observation{Kind: outcome.OK, Status: http.StatusOK}
+	if checkKindAndStatus(byStatus, outcome.WorkerFailure, http.StatusOK) == nil {
+		t.Error("an error after a 200 classified ok passed the check")
+	}
+	if checkKindAndStatus(byStatus, outcome.AdmissionRefusal, http.StatusOK) == nil {
+		t.Error("a soft 404 classified ok passed the check")
+	}
+}
+
+// checkUnaskable is the assertion of TestObservationOfAnUnaskableError: the request ended without a panic and
+// was observed once, as a worker failure with the status that was written.
+func checkUnaskable(recovered any, seen []observe.Observation) error {
+	if recovered != nil {
+		return fmt.Errorf("the request panicked: %v", recovered)
+	}
+	if len(seen) != 1 {
+		return fmt.Errorf("%d observations, want 1", len(seen))
+	}
+	if o := seen[0]; o.Kind != outcome.WorkerFailure || o.Status != http.StatusOK || o.Panicked {
+		return fmt.Errorf("kind %s, status %d, panicked %v; want worker-failure, 200, false", o.Kind, o.Status, o.Panicked)
+	}
+	return nil
+}
+
+// TestObservationOfAnUnaskableError: a handler that answers and then returns a nil pointer as its error is
+// served in silence at v6.1.0, because the error handlers do not look at an error once the response is
+// committed. Asking that error for its status panics. The observation must not turn the served request into a
+// failed one: it reports an error that states no status.
+func TestObservationOfAnUnaskableError(t *testing.T) {
+	serve := func(e *echo.Echo) (recovered any) {
+		e.GET("/", func(c *echo.Context) error {
+			var failed *echo.HTTPError
+			if err := c.String(http.StatusOK, "written"); err != nil {
+				return err
+			}
+			return failed
+		})
+		defer func() { recovered = recover() }()
+		e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+		return nil
+	}
+
+	if recovered := serve(echo.New()); recovered != nil {
+		t.Fatalf("with no observer the request panicked: %v", recovered)
+	}
+	sink := &observations{}
+	recovered := serve(echo.NewWithConfig(echo.Config{Observer: observe.Observer{Sink: sink}}))
+	if err := checkUnaskable(recovered, sink.seen); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestObservationOfAnUnaskableErrorViolation feeds the assertion the panic an observation would raise if it
+// asked the error without care, a request that was not observed, and one taken for a success.
+func TestObservationOfAnUnaskableErrorViolation(t *testing.T) {
+	failure := observe.Observation{Kind: outcome.WorkerFailure, Status: http.StatusOK}
+	if checkUnaskable("invalid memory address or nil pointer dereference", []observe.Observation{failure}) == nil {
+		t.Error("a request that panicked passed the check")
+	}
+	if checkUnaskable(nil, nil) == nil {
+		t.Error("a request that was not observed passed the check")
+	}
+	success := observe.Observation{Kind: outcome.OK, Status: http.StatusOK}
+	if checkUnaskable(nil, []observe.Observation{success}) == nil {
+		t.Error("an error taken for a success passed the check")
+	}
+	if err := checkUnaskable(nil, []observe.Observation{failure}); err != nil {
+		t.Errorf("the true observation was refused: %v", err)
 	}
 }
