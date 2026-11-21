@@ -264,7 +264,7 @@ func differentialErrors() []differentialError {
 			return fmt.Errorf("outer: %w", &diffCoder{code: http.StatusGone})
 		}},
 		{"ErrNotFound", func() error { return ErrNotFound }},
-		{"an error wrapping ErrNotFound", func() error { return fmt.Errorf("outer: %w", ErrNotFound) }},
+		{"an error joined with ErrNotFound", func() error { return errors.Join(errors.New("outer"), ErrNotFound) }},
 		{"a plain error", func() error { return errors.New("plain") }},
 		{"an error wrapping a plain error", func() error { return fmt.Errorf("outer: %w", errors.New("plain")) }},
 		{"a plain error joined with an HTTPError", func() error {
