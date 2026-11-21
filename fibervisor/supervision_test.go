@@ -245,34 +245,40 @@ func TestLinesOfNotSupervised(t *testing.T) {
 
 func TestLinesOfHandBuilt(t *testing.T) {
 	for _, tt := range []struct {
-		name        string
-		s           fibervisor.Supervision
-		trace, node string // what the line owes for each key
+		name    string
+		s       fibervisor.Supervision
+		written bool // the keys are written; else the line is Lines' own
 	}{
-		{"a path alone", fibervisor.Supervision{Path: fvAttempt}, observe.None, observe.None},
-		{"no node", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt}, fvOtherTrace, observe.None},
-		{"no trace", fibervisor.Supervision{Path: fvAttempt, AttemptNode: fvAttemptNode}, observe.None, fvAttemptNode},
-		// Values that would end the line or add a key if written as they are: they are written none.
-		{"a trace that would end the line", fibervisor.Supervision{Trace: `x"}` + "\n" + `{"id":"forged`, Path: fvAttempt, AttemptNode: fvAttemptNode}, observe.None, fvAttemptNode},
-		{"a node that would add a key", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt, AttemptNode: `x","attempt":"forged`}, fvOtherTrace, observe.None},
-		{"an uppercase node", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt, AttemptNode: strings.ToUpper(fvAttemptNode)}, fvOtherTrace, observe.None},
-		{"a node of 15 digits", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt, AttemptNode: fvAttemptNode[:15]}, fvOtherTrace, observe.None},
-		{"a trace of 33 digits", fibervisor.Supervision{Trace: fvOtherTrace + "0", Path: fvAttempt, AttemptNode: fvAttemptNode}, observe.None, fvAttemptNode},
+		{"a path alone", fibervisor.Supervision{Path: fvAttempt}, false},
+		{"no node", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt}, false},
+		{"no trace", fibervisor.Supervision{Path: fvAttempt, AttemptNode: fvAttemptNode}, false},
+		// Values that would end the line or add a key if written as they are: they are not written.
+		{"a trace that would end the line", fibervisor.Supervision{Trace: `x"}` + "\n" + `{"id":"forged`, Path: fvAttempt, AttemptNode: fvAttemptNode}, false},
+		{"a node that would add a key", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt, AttemptNode: `x","attempt":"forged`}, false},
+		{"an uppercase node", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt, AttemptNode: strings.ToUpper(fvAttemptNode)}, false},
+		{"a node of 15 digits", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt, AttemptNode: fvAttemptNode[:15]}, false},
+		{"a trace of 33 digits", fibervisor.Supervision{Trace: fvOtherTrace + "0", Path: fvAttempt, AttemptNode: fvAttemptNode}, false},
 		// The shapes are checked, not the derivation: only Read gives a node fv derived.
-		{"a request's node set by hand", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt, AttemptNode: derive(fvOtherTrace, fvAttemptRequest)}, fvOtherTrace, derive(fvOtherTrace, fvAttemptRequest)},
+		{"a request's node set by hand", fibervisor.Supervision{Trace: fvOtherTrace, Path: fvAttempt, AttemptNode: derive(fvOtherTrace, fvAttemptRequest)}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			owed := fibervisor.Supervision{Trace: tt.trace, AttemptNode: tt.node}
 			of, plain := sinkPair(tt.s, observations)
 			if len(of) != len(observations) {
 				t.Fatalf("%d writes for %d observations", len(of), len(observations))
 			}
 			for i := range observations {
-				if err := checkFollowed(of[i], plain[i], owed); err != nil {
-					t.Errorf("write %d: %v", i+1, err)
+				want := string(plain[i])
+				if tt.written {
+					want = followed(plain[i], tt.s)
+					if err := checkFollowed(of[i], plain[i], tt.s); err != nil {
+						t.Errorf("write %d: %v", i+1, err)
+					}
 				}
-				if want := followed(plain[i], owed); string(of[i]) != want {
+				if string(of[i]) != want {
 					t.Errorf("write %d = %q, want %q", i+1, of[i], want)
+				}
+				if err := checkLines(of[i], 1); err != nil {
+					t.Errorf("write %d is not one whole line: %v", i+1, err)
 				}
 			}
 		})
@@ -298,11 +304,6 @@ func TestLinesOfViolation(t *testing.T) {
 		if checkFollowed([]byte(bad.line), plain, fvOwn) == nil {
 			t.Errorf("%s passed the check", bad.name)
 		}
-	}
-	// An absent node is written none, never "".
-	noNode := fibervisor.Supervision{Trace: fvOtherTrace, AttemptNode: observe.None}
-	if checkFollowed([]byte(followed(plain, fibervisor.Supervision{Trace: fvOtherTrace})), plain, noNode) == nil {
-		t.Error(`an absent node written "" passed the check`)
 	}
 }
 
@@ -336,7 +337,6 @@ func TestLinesOfAllocs(t *testing.T) {
 	}{
 		{"Lines", fibervisor.Lines(io.Discard)},
 		{"LinesOf", fibervisor.LinesOf(io.Discard, fvOwn)},
-		{"LinesOf, a hand-built value", fibervisor.LinesOf(io.Discard, fibervisor.Supervision{Path: fvAttempt})},
 	} {
 		if err := checkNoAllocs(tt.sink); err != nil {
 			t.Errorf("%s: %v", tt.name, err)
