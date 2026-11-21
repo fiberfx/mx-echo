@@ -61,7 +61,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"github.com/fiberfx/mx-echo/v6/httprule"
+	"github.com/fiberfx/mx-echo/v6/internal/httprule"
 	"github.com/fiberfx/mx-echo/v6/observe"
 	"github.com/fiberfx/mx-echo/v6/outcome"
 )
