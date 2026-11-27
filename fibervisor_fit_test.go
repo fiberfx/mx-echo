@@ -25,7 +25,7 @@ import (
 
 const fvFitPattern = "/api/responses/:key"
 
-// fvFitEnv is fv's own vector for an attempt, the one fibervisor/fibervisor_test.go pins from fiberfx/fv's
+// fvFitEnv is fv's own vector for an attempt, the one fibervisor/fibervisor_test.go pins from mx/fv's
 // id.rs: the span is the node id fv derives for this trace and path.
 var fvFitEnv = map[string]string{
 	"TRACEPARENT": "00-5bf92f3577b34da6a3ce929d0e0e4736-fd578c945e0aac89-01",

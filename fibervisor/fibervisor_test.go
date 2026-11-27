@@ -19,7 +19,7 @@ import (
 	"github.com/fiberfx/mx-echo/v7/reqid"
 )
 
-// The traces and paths of fv's own tests (fiberfx/fv/src/id.rs in jonnify, the helpers trace and key and the test
+// The traces and paths of fv's own tests (fv/src/id.rs in the mx repository, the helpers trace and key and the test
 // pin_node_ids_and_hex_text). The node ids that test asserts for them are the literals in TestAttempt.
 const fvTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
 const fvOtherTrace = "5bf92f3577b34da6a3ce929d0e0e4736"

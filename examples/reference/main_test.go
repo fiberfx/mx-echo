@@ -54,7 +54,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fvNode is the node id fv derives from fvTrace and fvPath (fiberfx/fv/src/id.rs in jonnify; package
+// fvNode is the node id fv derives from fvTrace and fvPath (fv/src/id.rs in the mx repository; package
 // fibervisor's tests pin it to fv's own vectors).
 func fvNode() string {
 	sum := sha256.Sum256([]byte("fv.node/1\x00" + fvTrace + "\x00" + fvPath))
