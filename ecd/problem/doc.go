@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2026 Jonnify
 
 // Package problem defines the ECD problem catalogue: the Details of a problem
 // (RFC 9457 members plus the ECD code, a Japanese title and extensions), the

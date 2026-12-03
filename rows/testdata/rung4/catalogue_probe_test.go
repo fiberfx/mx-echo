@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2026 Jonnify
 
 // The probe of row A13-01 (rows/rung4.rows.sh). The row copies this file into a scratch copy of ecd/problem and runs it
 // with ECD_DOCS_DIR set to M; it is never compiled in the tree (Go skips testdata folders). For each code of M's catalogue

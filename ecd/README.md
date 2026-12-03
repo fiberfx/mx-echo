@@ -35,7 +35,14 @@ module, and the root package `echo` never imports anything below `ecd/`. A sub-p
 
 ## The licence
 
-ECD is MIT. Every Go file under `ecd/` starts with `// SPDX-License-Identifier: MIT`.
+ECD is MIT, copyright Jonnify. Every Go file under `ecd/` starts with two lines, in this order, which are M's order with ECD's licence and holder:
+
+```
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2026 Jonnify
+```
+
+`ecd/LICENSE` holds the MIT notice for ECD. The root `LICENSE` is upstream Echo's notice for the framework and stays as it is.
 
 ## The rows that hold this
 

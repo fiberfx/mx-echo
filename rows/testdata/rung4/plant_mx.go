@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2026 Jonnify
 
 // The plant of row A14-02 (rows/rung4.rows.sh): in a scratch copy of ecd/problem/echoadapter the row replaces
 // echo.ProblemDetailsHTTPErrorHandler(false) with plantedMX(), a handler that answers mx-echo's problems as mx-echo

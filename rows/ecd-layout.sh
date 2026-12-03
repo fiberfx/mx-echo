@@ -26,8 +26,10 @@
 #   A12-03  violating  rootimports (no root package imports a nested module; the root package echo imports nothing of ecd/;
 #                      the root's go mod graph names no pgx, valkey-go, OTel, prometheus or MCP SDK) passes on the tree and
 #                      fails on a copy where a root package ecd/audit imports the scratch auditpg module; no go.mod changes
-#   A12-04  good       every Go file under ecd/ starts with // SPDX-License-Identifier: MIT, and none holds the LabStack
-#                      licence reference                    plant A12-04p: one file with the LabStack header
+#   A12-04  good       every Go file under ecd/ starts with // SPDX-License-Identifier: MIT then // SPDX-FileCopyrightText:
+#                      © 2026 Jonnify, none holds the LabStack licence reference, and ecd/LICENSE is the MIT notice of Jonnify
+#                                                          plant A12-04p: one file with the LabStack header
+#                                                          plant A12-04q: one file without its copyright line
 #   A12-05  violating  a scratch consumer of echo.jonnify.com/ecd/quota fails to build and names that path; a consumer of the
 #                      tree's root ECD package builds and its go mod graph names none of the five families
 #                                                          plant A12-05p: a copy whose root test imports a scratch nested
@@ -53,6 +55,7 @@ ROOT=github.com/fiberfx/mx-echo/v7
 MP=echo.jonnify.com/ecd/
 FAMILIES="github.com/jackc/pgx github.com/valkey-io/valkey-go go.opentelemetry.io/otel github.com/prometheus/client_golang github.com/modelcontextprotocol/go-sdk"
 MIT='// SPDX-License-Identifier: MIT'
+COPYRIGHT='// SPDX-FileCopyrightText: © 2026 Jonnify'
 LABSTACK='// SPDX-License-Identifier: LicenseRef-LabStack-Proprietary'
 n=0 bad=0 cnm=0
 rev=$( [ "$SRC" = dir ] && echo "(no git: the folder as found)" || git -C "$WT" rev-parse HEAD)
@@ -224,7 +227,7 @@ nested() {
 	mkdir -p "$d/$f" || return 1
 	printf 'module %s\n\ngo 1.27.4\n\nrequire %s v%s\n\nreplace %s => %s\n' "$mod" "$ROOT" "$(version "$d")" "$ROOT" "$up" >"$d/$f/go.mod"
 	cp "$d/go.sum" "$d/$f/go.sum"
-	printf '%s\n\n// Package %s is the scratch package of an ecd-layout row.\npackage %s\n\nimport "%s/ecd/problem"\n\n// Kind makes the replace matter: the package builds only where the root is found.\nvar Kind problem.Details\n' "$MIT" "$pkg" "$pkg" "$ROOT" >"$d/$f/$pkg.go"
+	printf '%s\n%s\n\n// Package %s is the scratch package of an ecd-layout row.\npackage %s\n\nimport "%s/ecd/problem"\n\n// Kind makes the replace matter: the package builds only where the root is found.\nvar Kind problem.Details\n' "$MIT" "$COPYRIGHT" "$pkg" "$pkg" "$ROOT" >"$d/$f/$pkg.go"
 }
 # addjobs DIR FOLDER: the five jobs and workflow steps of a nested module in DIR/mx.yml, as the header of mx.yml says
 addjobs() {
@@ -347,7 +350,7 @@ V=$S/c03
 dup "$B" "$V"
 nested "$V" "$F"
 mkdir -p "$V/ecd/audit"
-printf '%s\n\n// Package audit is the scratch root package of row A12-03: it imports the scratch nested module.\npackage audit\n\nimport _ "github.com/fiberfx/mx-echo/%s/v7"\n' "$MIT" "$F" >"$V/ecd/audit/audit.go"
+printf '%s\n%s\n\n// Package audit is the scratch root package of row A12-03: it imports the scratch nested module.\npackage audit\n\nimport _ "github.com/fiberfx/mx-echo/%s/v7"\n' "$MIT" "$COPYRIGHT" "$F" >"$V/ecd/audit/audit.go"
 modsums "$V" >"$S/a03.before"
 rootimports "$V" >"$S/a03.bad"
 b3=$?
@@ -362,16 +365,25 @@ ok=1
 row "$(verdict $ok)" A12-03 "rootimports passes on the tree (rc $t3) and fails on a copy where root package ecd/audit imports the nested $F module, naming both (rc $b3); no go.mod changed" "$s"
 
 # ---- A12-04: the licence header --------------------------------------------------------------------------------------
-# checkheader DIR: every Go file under DIR/ecd starts with the MIT line and none holds the LabStack licence reference
+# checkheader DIR: every Go file under DIR/ecd starts with the MIT line, then the copyright line; none holds the LabStack
+# licence reference; DIR/ecd/LICENSE starts with The MIT License (MIT) and holds Copyright (c) 2026 Jonnify
 checkheader() {
 	rc=0
 	k=0
 	for f in $(cd "$1" && find ecd -name '*.go' -type f | LC_ALL=C sort); do
 		k=$((k + 1))
 		[ "$(head -n 1 "$1/$f")" = "$MIT" ] || { echo "header: $f starts $(head -n 1 "$1/$f" | cut -c1-70), not $MIT"; rc=1; }
+		[ "$(sed -n 2p "$1/$f")" = "$COPYRIGHT" ] || { echo "header: $f line 2 is $(sed -n 2p "$1/$f" | cut -c1-70), not $COPYRIGHT"; rc=1; }
 	done
 	grep -rl 'LicenseRef-LabStack' "$1/ecd" 2>/dev/null | sed "s|^$1/|header: |; s|\$| holds the LabStack licence reference|" | tee "$S/lab.out"
 	[ -s "$S/lab.out" ] && rc=1
+	if [ -f "$1/ecd/LICENSE" ]; then
+		[ "$(head -n 1 "$1/ecd/LICENSE")" = "The MIT License (MIT)" ] || { echo "header: ecd/LICENSE does not start with The MIT License (MIT)"; rc=1; }
+		grep -qxF "Copyright (c) 2026 Jonnify" "$1/ecd/LICENSE" || { echo "header: ecd/LICENSE lacks the line Copyright (c) 2026 Jonnify"; rc=1; }
+	else
+		echo "header: ecd/LICENSE is missing"
+		rc=1
+	fi
 	echo "header: $k Go files under ecd/"
 	return $rc
 }
@@ -380,7 +392,7 @@ checkheader "$B" >"$S/a04.out"
 h4=$?
 show "$S/a04.out" 10
 grep -q '^header: [1-9][0-9]* Go files' "$S/a04.out" || h4=1
-row "$(verdict $h4)" A12-04 "every Go file under ecd/ starts with $MIT and none holds the LabStack licence reference (rc $h4)" "$s"
+row "$(verdict $h4)" A12-04 "every Go file under ecd/ starts with $MIT then $COPYRIGHT, none holds the LabStack licence reference, and ecd/LICENSE is the MIT notice of Jonnify (rc $h4)" "$s"
 
 s=$(date +%s)
 P=$S/p04
@@ -395,6 +407,20 @@ if [ -n "$victim" ]; then
 	[ $prc != 0 ] && grep -qF "header: $victim" "$S/a04p.out" && ok=1
 fi
 row "$(plant $ok)" A12-04p "$victim with the LabStack header: the row fails naming it" "$s"
+
+s=$(date +%s)
+P=$S/p04q
+dup "$B" "$P"
+victim=$(cd "$P" && find ecd -name '*.go' -type f | LC_ALL=C sort | tail -n 1)
+ok=0
+if [ -n "$victim" ]; then
+	sed 2d "$P/$victim" >"$P/$victim.new" && mv "$P/$victim.new" "$P/$victim"
+	checkheader "$P" >"$S/a04q.out"
+	qrc=$?
+	show "$S/a04q.out" 6
+	[ $qrc != 0 ] && grep -qF "header: $victim line 2" "$S/a04q.out" && ok=1
+fi
+row "$(plant $ok)" A12-04q "$victim without its copyright line: the row fails naming it" "$s"
 
 # ---- A12-05: the consumers -------------------------------------------------------------------------------------------
 # consumer DIR IMPORT [REPLACE]: a scratch module example.invalid/consumer in DIR importing IMPORT, requiring the root at
@@ -434,7 +460,7 @@ nested "$P" "$F"
 mkdir -p "$P/_pgx" && printf 'module github.com/jackc/pgx/v5\n\ngo 1.27.4\n' >"$P/_pgx/go.mod"
 printf '\nrequire github.com/jackc/pgx/v5 v5.10.0\n' >>"$P/$F/go.mod"
 printf '\nrequire github.com/fiberfx/mx-echo/%s/v7 v%s\n\nreplace github.com/fiberfx/mx-echo/%s/v7 => ./%s\n\nreplace github.com/jackc/pgx/v5 v5.10.0 => ./_pgx\n' "$F" "$ver" "$F" "$F" >>"$P/go.mod"
-printf '%s\n\npackage echo_test\n\nimport _ "github.com/fiberfx/mx-echo/%s/v7"\n' "$MIT" "$F" >"$P/plant_nested_test.go"
+printf '%s\n%s\n\npackage echo_test\n\nimport _ "github.com/fiberfx/mx-echo/%s/v7"\n' "$MIT" "$COPYRIGHT" "$F" >"$P/plant_nested_test.go"
 GOFLAGS=-mod=mod graphfam "$P" >"$S/a05p.out"
 prc=$?
 show "$S/a05p.out" 5

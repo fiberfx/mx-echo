@@ -19,7 +19,7 @@
 # Rows, each "ROW PASS|FAIL|KILLED|SURVIVED|CNM <id> <name> (<s>s)"; a plant is "KILLED" when its fault turns its row red
 # and "SURVIVED" (bad) otherwise:
 #   A12-01..A12-05  rows/ecd-layout.sh (mx-echo.12), its ROW lines relayed: the table, a nested module made from its row,
-#                   no root package importing a nested module, the MIT header, the consumers; plants A12-01p, -02p, -04p, -05p
+#                   no root package importing a nested module, the MIT header, the consumers; plants A12-01p, -02p, -04p, -04q, -05p
 #   A13-01  good       Lookup equals M for the 44 codes not typed by IANA (probe catalogue_probe_test.go), and TestLookup
 #                                                plant A13-01p: binding_failed's title changed in the catalogue
 #   A13-02  good       TestNewErrorApplicationCodes: the six codes, empty and 256-byte details, Problem() = entry + detail

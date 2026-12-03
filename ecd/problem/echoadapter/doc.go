@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2026 Jonnify
 
 // Package echoadapter turns ECD problems into responses through one
 // echo.HTTPErrorHandler.
