@@ -4,8 +4,10 @@
 # github.com/fiberfx/mx-echo/ecd/<folder>/v7, and the MIT header. Run it from anywhere:
 #   sh rows/ecd-layout.sh                          the tree as committed (git archive HEAD of the tree this file lives in)
 #   ECD_LAYOUT_SRC=worktree sh rows/ecd-layout.sh  the working tree, uncommitted and untracked files included
+#   MX_ECHO_TREE=/w sh /w/rows/ecd-layout.sh       a row container: the folder as unpacked (source dir when it has no git)
 # It never writes in the tree: the tree is copied once into a scratch folder (mktemp -d), and every violating case and
-# every plant runs on a copy of that copy. It needs go, git and tar; Go runs offline (GOPROXY=off) from the host's module cache.
+# every plant runs on a copy of that copy. It needs go and tar (git for the sources head and worktree); Go runs offline: GOPROXY
+# from the caller, else off (the host's module cache).
 #
 # Env: ECD_LAYOUT_SRC (head, the default, or worktree); ECD_DOCS_DIR, M, the docs the table is compared with (default
 # /Users/jonny/dev/ecd/mercury/apps/mx-echo-shell/public/media/ecd; read only). Where M is absent, the row, or the part that
@@ -33,21 +35,28 @@
 # The last line is "rows N bad B cnm C" (N row lines, B = FAIL + SURVIVED, C = CNM); exit 1 when B > 0.
 set -u
 WT=$(cd "$(dirname "$0")/.." && pwd)
-SRC=${ECD_LAYOUT_SRC:-head}
+# the tree: MX_ECHO_TREE (a row container passes /w), else the folder above rows/; its source: git when the tree is a
+# git checkout (head), else the folder itself (dir: a row container unpacks the tree with no .git)
+[ -z "${MX_ECHO_TREE:-}" ] || WT=$(cd "$MX_ECHO_TREE" && pwd) || exit 2
+dflt=dir
+command -v git >/dev/null 2>&1 && git -C "$WT" rev-parse --verify -q HEAD >/dev/null 2>&1 && dflt=head
+SRC=${ECD_LAYOUT_SRC:-$dflt}
 MDOC=${ECD_DOCS_DIR:-/Users/jonny/dev/ecd/mercury/apps/mx-echo-shell/public/media/ecd}
 S=$(mktemp -d) || exit 2
 trap 'chmod -R u+w "$S" 2>/dev/null; rm -rf "$S"' EXIT
 trap 'exit 1' HUP INT TERM
-export GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local GOFLAGS= COPYFILE_DISABLE=1
-for t in go git tar awk sed; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
-case $SRC in head | worktree) ;; *) echo "STOP: ECD_LAYOUT_SRC is head or worktree, not $SRC"; exit 2 ;; esac
+# Go runs offline: GOPROXY from the caller (rows/rung4.rows.sh passes its file:// proxy), else off (the host's module cache)
+export GOWORK=off GOPROXY=${GOPROXY:-off} GOSUMDB=off GOTOOLCHAIN=local GOFLAGS= COPYFILE_DISABLE=1
+for t in go tar awk sed; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
+case $SRC in head | worktree) command -v git >/dev/null 2>&1 || { echo "STOP: no git on PATH for ECD_LAYOUT_SRC=$SRC"; exit 2; } ;; dir) ;; *) echo "STOP: ECD_LAYOUT_SRC is head, worktree or dir, not $SRC"; exit 2 ;; esac
 ROOT=github.com/fiberfx/mx-echo/v7
 MP=echo.jonnify.com/ecd/
 FAMILIES="github.com/jackc/pgx github.com/valkey-io/valkey-go go.opentelemetry.io/otel github.com/prometheus/client_golang github.com/modelcontextprotocol/go-sdk"
 MIT='// SPDX-License-Identifier: MIT'
 LABSTACK='// SPDX-License-Identifier: LicenseRef-LabStack-Proprietary'
 n=0 bad=0 cnm=0
-echo "ecd-layout: tree $WT at $(git -C "$WT" rev-parse HEAD), source $SRC; $(uname -sm); $(go version); $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+rev=$( [ "$SRC" = dir ] && echo "(no git: the folder as found)" || git -C "$WT" rev-parse HEAD)
+echo "ecd-layout: tree $WT at $rev, source $SRC; $(uname -sm); $(go version); GOPROXY=$GOPROXY; $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 # row VERDICT ID NAME START: one line, counted
 row() {
@@ -66,6 +75,8 @@ copy() {
 	mkdir -p "$1" || return 1
 	if [ "$SRC" = worktree ]; then
 		git -C "$WT" ls-files -co --exclude-standard -z | (cd "$WT" && tar -cf - --null -T - 2>/dev/null) | tar -xf - -C "$1"
+	elif [ "$SRC" = dir ]; then
+		(cd "$WT" && tar -cf - --exclude=./inputs --exclude=./.git .) | tar -xf - -C "$1"
 	else
 		git -C "$WT" archive HEAD | tar -xf - -C "$1"
 	fi
@@ -414,14 +425,15 @@ ok=1
 row "$(verdict $ok)" A12-05 "a consumer of echo.jonnify.com/ecd/quota fails to build naming it (rc $orc); a consumer of $good builds (rc $nrc) and its go mod graph names none of the five families (rc $grc)" "$s"
 
 # the plant: the root requires a scratch nested module (replace => ./ecd/audit/auditpg) that requires pgx v5.10.0, and a root
-# test imports it; the root's go mod graph then names pgx. GOFLAGS=-mod=mod lets go write the go.sum lines it needs from the
-# host's module cache (offline); the copy is scratch
+# test imports it; the root's go mod graph then names pgx. pgx itself is a stand-in folder (_pgx, a go.mod only) that the
+# root replaces it with, so the plant needs neither the network nor pgx in a module cache or proxy; the copy is scratch
 s=$(date +%s)
 P=$S/p05
 dup "$B" "$P"
 nested "$P" "$F"
+mkdir -p "$P/_pgx" && printf 'module github.com/jackc/pgx/v5\n\ngo 1.27.4\n' >"$P/_pgx/go.mod"
 printf '\nrequire github.com/jackc/pgx/v5 v5.10.0\n' >>"$P/$F/go.mod"
-printf '\nrequire github.com/fiberfx/mx-echo/%s/v7 v%s\n\nreplace github.com/fiberfx/mx-echo/%s/v7 => ./%s\n' "$F" "$ver" "$F" "$F" >>"$P/go.mod"
+printf '\nrequire github.com/fiberfx/mx-echo/%s/v7 v%s\n\nreplace github.com/fiberfx/mx-echo/%s/v7 => ./%s\n\nreplace github.com/jackc/pgx/v5 v5.10.0 => ./_pgx\n' "$F" "$ver" "$F" "$F" >>"$P/go.mod"
 printf '%s\n\npackage echo_test\n\nimport _ "github.com/fiberfx/mx-echo/%s/v7"\n' "$MIT" "$F" >"$P/plant_nested_test.go"
 GOFLAGS=-mod=mod graphfam "$P" >"$S/a05p.out"
 prc=$?

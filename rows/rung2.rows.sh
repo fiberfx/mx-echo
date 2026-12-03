@@ -42,7 +42,11 @@ trap 'chmod -R u+w "$S" 2>/dev/null; rm -rf "$S"' EXIT
 trap 'exit 1' HUP INT TERM
 export GOWORK=off
 command -v yq >/dev/null 2>&1 || { [ -x /opt/homebrew/bin/yq ] && PATH=$PATH:/opt/homebrew/bin; }
-for t in go yq golangci-lint git zip; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
+for t in go yq golangci-lint git; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
+# rows/trial-proxy.sh (R2-07) writes its zips with zip, or with Perl's IO::Compress::Zip where zip is absent
+command -v zip >/dev/null 2>&1 || command -v perl >/dev/null 2>&1 || { echo "STOP: neither zip nor perl on PATH"; exit 2; }
+# the inputs folder of the rows scripts: MX_ECHO_INPUTS (a caller's staged proxy, as in a row container), else a scratch folder
+IN=${MX_ECHO_INPUTS:-$S/in}
 root=github.com/fiberfx/mx-echo/v7
 own=github.com/fiberfx/mx-echo/ownerstore/v7
 N=7.1.0
@@ -122,10 +126,10 @@ row "$(verdict $ok)" R2-90 "rows/lockstep.sh at the head exits 0, ownerstore/go.
 
 # R2-92: both rows scripts on m5, one proxy staged from every go.sum and one build cache for both
 s=$(date +%s)
-mkdir -p "$S/in" "$S/gocache"
-MX_ECHO_TREE=$WT MX_ECHO_INPUTS=$S/in MX_ECHO_GOCACHE=$S/gocache sh "$R/mx-echo.rows.sh" >"$S/mx.log" 2>&1
+mkdir -p "$IN" "$S/gocache"
+MX_ECHO_TREE=$WT MX_ECHO_INPUTS=$IN MX_ECHO_GOCACHE=$S/gocache sh "$R/mx-echo.rows.sh" >"$S/mx.log" 2>&1
 mrc=$?
-MX_ECHO_TREE=$WT MX_ECHO_INPUTS=$S/in MX_ECHO_GOCACHE=$S/gocache sh "$R/ownerstore.rows.sh" >"$S/os.log" 2>&1
+MX_ECHO_TREE=$WT MX_ECHO_INPUTS=$IN MX_ECHO_GOCACHE=$S/gocache sh "$R/ownerstore.rows.sh" >"$S/os.log" 2>&1
 orc=$?
 for l in mx os; do
 	echo "    $l: $(grep -c '^ROW PASS' "$S/$l.log") ROW PASS, $(grep -c '^ROW FAIL' "$S/$l.log") ROW FAIL; $(grep -E '^(proxy|staged|module):' "$S/$l.log" | tr '\n' ';' | cut -c1-220)"
@@ -244,9 +248,9 @@ s=$(date +%s)
 gowork "$WT/mx.yml"
 g=$?
 echo "    jobs without GOWORK=off: $(tr '\n' ' ' <"$S/gowork")(rc $g)"
-staged "$WT" "$S/in/gomod"
+staged "$WT" "$IN/gomod"
 p=$?
-grep -q "modernc.org/sqlite" "$WT/ownerstore/go.sum" && [ -d "$S/in/gomod/modernc.org/sqlite/@v" ] && echo "    sqlite, pinned only in ownerstore/go.sum, is staged"
+grep -q "modernc.org/sqlite" "$WT/ownerstore/go.sum" && [ -d "$IN/gomod/modernc.org/sqlite/@v" ] && echo "    sqlite, pinned only in ownerstore/go.sum, is staged"
 ok=1
 [ $g = 0 ] && [ $p = 0 ] && ok=0
 row "$(verdict $ok)" R2-03 "every Go job sets GOWORK=off, and the staged proxy holds every pin of every go.sum" "$s"

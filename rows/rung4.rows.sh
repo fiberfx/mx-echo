@@ -1,14 +1,20 @@
 #!/bin/sh
-# rung4.rows.sh: the rows group R4- of KAN rung mx-echo.rung.4 (stories mx-echo.12, .13 and .14), run on m5's darwin lane:
-#   scripts/mxrc/mxrc run darwin --name mx-echo-rung-4 --deadline 20m -- sh <tree>/rows/rung4.rows.sh
-# It reads the tree it lives in and never writes there: the member rows run on copies made from `git archive HEAD` of the
-# tree in a scratch folder (mktemp -d), and every plant changes only such a copy. It needs go, yq (v4), golangci-lint, git
-# and tar on PATH. Go runs offline in the copies (GOPROXY=off, the host's module cache).
+# rung4.rows.sh: the rows group R4- of KAN rung mx-echo.rung.4 (stories mx-echo.12, .13 and .14). It runs in the row
+# container on ecd-120 (heavy), from /Users/jonny/dev/ecd, with the tree at /w (no .git) and the inputs at /w/inputs:
+#   scripts/mxrc/mxrc run heavy --name mx-echo-rung-4 --deadline 30m --tree REV:/Users/jonny/dev/wt/mx-echo-r4 \
+#     --in <staged>/gomod --in <copy of M>/ecd-docs -- sh rows/rung4.rows.sh
+# (gomod staged on m5 by `sh rows/gomod-stage.sh <tree> <staged>/gomod`). Elsewhere it reads the folder above rows/.
+# It never writes in the tree: a tree without .git is first committed in a scratch repository (fixed identity), and every
+# row, rung 2's and rung 1's groups included, runs from there; the member rows run on copies made from `git archive HEAD`
+# in a scratch folder (mktemp -d), and every plant changes only such a copy. It needs go, git, tar, awk and sed; yq and
+# golangci-lint for R4-91 and rung 2's group (CNM without them). Go runs offline from the module proxy, with HOME, GOPATH
+# and GOCACHE in the scratch folder.
 #
-# M, ECD's docs, is read through ECD_DOCS_DIR (default /Users/jonny/dev/ecd/mercury/apps/mx-echo-shell/public/media/ecd;
-# read only). Where M is absent, a row that compares with M, and its plant, are CNM, never PASS. The probes that compare
-# with M live in rows/testdata/rung4/ (Go skips testdata folders, so they never build in the tree); a row copies a probe
-# into its copy of the package. The unit tests of ecd/problem and ecd/problem/echoadapter read no path outside their package.
+# M, ECD's docs, is read through ECD_DOCS_DIR (default: the inputs' ecd-docs folder when it exists, else
+# /Users/jonny/dev/ecd/mercury/apps/mx-echo-shell/public/media/ecd; read only). Where M is absent, a row that compares with
+# M, and its plant, are CNM, never PASS; so is a row that needs another path the host lacks. The probes that compare with M
+# live in rows/testdata/rung4/ (Go skips testdata folders, so they never build in the tree); a row copies a probe into its
+# copy of the package. The unit tests of ecd/problem and ecd/problem/echoadapter read no path outside their package.
 #
 # Rows, each "ROW PASS|FAIL|KILLED|SURVIVED|CNM <id> <name> (<s>s)"; a plant is "KILLED" when its fault turns its row red
 # and "SURVIVED" (bad) otherwise:
@@ -36,27 +42,69 @@
 #                      for mx's engine); R4-91w, the engine's own verdict, is CNM where mx refuses this OS
 #   R4-92   head       rows/rung2.rows.sh (which reruns rung 1's group) ends with bad 0
 #   R4-93   head       go vet and go test -race of ./ecd/...; and the rulings: echoadapter imports only the standard library,
-#                      the root package and ecd/problem; go mod tidy -diff is empty; since daa381d the root go.mod, go.sum
-#                      and every root .go file are unchanged and no go.mod exists under ecd/
+#                      the root package and ecd/problem; go mod tidy -diff is empty; no go.mod exists under ecd/
+#   R4-93g  head       since daa381d the root go.mod, go.sum and every root .go file are unchanged (CNM without that history)
 # The last line is "rows N bad B cnm C" (N row lines, B = FAIL + SURVIVED, C = CNM); exit 1 when B > 0.
-# Env: ECD_DOCS_DIR (M); MX_ECHO_SHELL, the shell app for R4-90 (default /Users/jonny/dev/ecd/mercury/apps/mx-echo-shell).
+# Env: MX_ECHO_TREE (default /w; the folder above rows/ when /w holds no tree); MX_ECHO_REV, the revision a tree without
+# .git was unpacked from (printed); MX_ECHO_INPUTS (default /w/inputs for the tree /w, else a scratch folder): its gomod
+# folder is the module proxy, staged from the host's module cache when absent, and it is passed on to rung 2's group;
+# MX_ECHO_GOCACHE; ECD_DOCS_DIR (M); MX_ECHO_SHELL, the shell app for R4-90 (default
+# /Users/jonny/dev/ecd/mercury/apps/mx-echo-shell; absent: the gate says "not checked").
 # RUNG4_HEAD=0 runs the member rows only, for a quick look; its last line says so and is never the group's result.
 set -u
-WT=$(cd "$(dirname "$0")/.." && pwd)
-R=$WT/rows
-T=$R/testdata/rung4
+# the tree: MX_ECHO_TREE (default /w, as a row container unpacks it); when /w holds no tree, the folder above rows/ (m5)
+WT=${MX_ECHO_TREE:-/w}
+[ -n "${MX_ECHO_TREE:-}" ] || [ -f "$WT/go.mod" ] || WT=$(dirname "$0")/..
+WT=$(cd "$WT" && pwd) || { echo "STOP: no tree at $WT"; exit 2; }
 S=$(mktemp -d) || exit 2
 trap 'chmod -R u+w "$S" 2>/dev/null; rm -rf "$S"' EXIT
 trap 'exit 1' HUP INT TERM
-export GOWORK=off
+export COPYFILE_DISABLE=1 # macOS tar: no ._ files in a copy
 command -v yq >/dev/null 2>&1 || { [ -x /opt/homebrew/bin/yq ] && PATH=$PATH:/opt/homebrew/bin; }
-for t in go yq golangci-lint git tar; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
-MDOC=${ECD_DOCS_DIR:-/Users/jonny/dev/ecd/mercury/apps/mx-echo-shell/public/media/ecd}
+for t in go git tar awk sed; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
+# the inputs folder (MX_ECHO_INPUTS; default /w/inputs in a container, a scratch folder elsewhere); its gomod folder is
+# the module proxy, as rows/mx-echo.rows.sh reads it, and the docs may come as its ecd-docs folder
+I=${MX_ECHO_INPUTS:-}
+[ -n "$I" ] || { if [ "$WT" = /w ]; then I=/w/inputs; else I=$S/inputs; fi; }
+# a tree that is no git work tree (a row container unpacks it without .git) is committed in a scratch repository, with a
+# fixed identity, and every row, rung 2's and rung 1's groups included, runs from there, so that their git archive HEAD and
+# their candidates work; MX_ECHO_REV names the revision it was unpacked from
+if git -C "$WT" rev-parse --verify -q HEAD >/dev/null 2>&1 && [ "$(git -C "$WT" rev-parse --show-toplevel 2>/dev/null)" = "$WT" ]; then
+	REV=$(git -C "$WT" rev-parse HEAD)
+else
+	mkdir -p "$S/tree" && (cd "$WT" && tar -cf - --exclude=./inputs --exclude=./.git .) | tar -xf - -C "$S/tree" || { echo "STOP: could not copy $WT"; exit 2; }
+	(cd "$S/tree" && git init -q && git add -A &&
+		git -c user.name=rung4 -c user.email=rung4@example.invalid -c commit.gpgsign=false commit -qm "${MX_ECHO_REV:-the unpacked tree}") ||
+		{ echo "STOP: could not commit the tree in a scratch repository"; exit 2; }
+	REV="${MX_ECHO_REV:-(unnamed)} (unpacked at $WT without .git; committed in the scratch repository $S/tree as $(git -C "$S/tree" rev-parse HEAD))"
+	WT=$S/tree
+fi
+R=$WT/rows
+T=$R/testdata/rung4
+# the proxy is staged from the host's module cache (copy only) when it does not exist, before HOME and GOPATH change. Go
+# then runs offline from it, with HOME, GOPATH and GOCACHE in the scratch folder; MX_ECHO_INPUTS passes it to rung 2's
+# group and its rows scripts, and MX_ECHO_MODCACHE to rows/trial-proxy.sh (a proxy folder has the layout of a module
+# cache's download folder)
+export GOWORK=off
+if [ -d "$I/gomod" ]; then
+	echo "proxy: $I/gomod exists, used as is"
+else
+	echo "proxy: $I/gomod does not exist, staging it from the host's module cache"
+	sh "$R/gomod-stage.sh" "$WT" "$I/gomod" >"$S/stage.log" 2>&1 || { sed 's/^/    /' "$S/stage.log" | head -n 10; echo "STOP: staging the proxy failed"; exit 2; }
+	grep '^staged:' "$S/stage.log" | sed 's/^/    /'
+fi
+mkdir -p "$S/home" "$S/gopath" "${MX_ECHO_GOCACHE:-$S/gocache}"
+export HOME=$S/home GOPATH=$S/gopath GOCACHE=${MX_ECHO_GOCACHE:-$S/gocache}
+export GOTOOLCHAIN=local GOSUMDB=off GOPRIVATE= GONOSUMDB= GONOPROXY= GOPROXY="file://$I/gomod" GOFLAGS=-modcacherw
+export MX_ECHO_INPUTS=$I MX_ECHO_MODCACHE=$I/gomod
+# M: ECD_DOCS_DIR, else the inputs' ecd-docs folder when it exists, else the mercury checkout
+MDOC=${ECD_DOCS_DIR:-}
+[ -n "$MDOC" ] || { if [ -d "$I/ecd-docs" ]; then MDOC=$I/ecd-docs; else MDOC=/Users/jonny/dev/ecd/mercury/apps/mx-echo-shell/public/media/ecd; fi; }
 BASE=daa381d5189adfd4412d980b35d1a490a9a802c8
 PROB=./ecd/problem
 ADPT=./ecd/problem/echoadapter
 n=0 bad=0 cnm=0
-echo "rung4: tree $WT at $(git -C "$WT" rev-parse HEAD); $(uname -sm); $(go version); $(date -u +%Y-%m-%dT%H:%M:%SZ); M $MDOC $([ -d "$MDOC/examples/problems" ] && echo present || echo ABSENT)"
+echo "rung4: tree $WT at $REV; $(uname -sm); $(go version); GOPROXY=$GOPROXY; $(date -u +%Y-%m-%dT%H:%M:%SZ); M $MDOC $([ -d "$MDOC/examples/problems" ] && echo present || echo ABSENT)"
 
 # row VERDICT ID NAME START: one line, counted
 row() {
@@ -70,11 +118,11 @@ plant() { if [ "$1" = 1 ]; then echo KILLED; else echo SURVIVED; fi; }
 # show FILE [N]: the first N lines of a log, indented
 show() { sed -n "1,${2:-20}s/^/    /p" "$1"; }
 # copy DIR: the tree's HEAD unpacked in DIR
-copy() { mkdir -p "$1" && git -C "$WT" archive HEAD | tar -x -C "$1"; }
+copy() { mkdir -p "$1" && git -C "$WT" archive HEAD | tar -x -C "$1" && [ -f "$1/go.mod" ]; }
 # edit FILE SED-ARGS...: sed over FILE, in place (BSD and GNU)
 edit() { f=$1; shift; sed "$@" "$f" >"$f.new" && mv "$f.new" "$f"; }
-# gt DIR PKG RUN LOG: go test -v -count=1 -run RUN PKG in DIR, offline; its exit status
-gt() { (cd "$1" && GOPROXY=off go test -count=1 -v -run "$3" "$2") >"$4" 2>&1; }
+# gt DIR PKG RUN LOG: go test -v -count=1 -run RUN PKG in DIR (offline, from the proxy); its exit status
+gt() { (cd "$1" && go test -count=1 -v -run "$3" "$2") >"$4" 2>&1; }
 # failed LOG: the failing tests and the lines that say why
 failed() { grep -E -e '--- FAIL|^FAIL|_test\.go:[0-9]+:' "$1" | grep -v -e 'a1301: .*equal$' -e 'a1401: .* equals ' | sed -n '1,12s/^/    /p'; }
 # mpresent: M holds the files the M rows read
@@ -85,7 +133,7 @@ copy "$B" || { echo "STOP: could not copy the tree to $B"; exit 2; }
 
 # ---- mx-echo.12: rows/ecd-layout.sh, its rows relayed ----------------------------------------------------------------
 s=$(date +%s)
-ECD_DOCS_DIR=$MDOC sh "$R/ecd-layout.sh" >"$S/a12.log" 2>&1
+MX_ECHO_TREE=$WT ECD_DOCS_DIR=$MDOC sh "$R/ecd-layout.sh" >"$S/a12.log" 2>&1
 lrc=$?
 grep -E '^(ecd-layout|tree copy):' "$S/a12.log" | sed 's/^/    /'
 grep '^ROW ' "$S/a12.log" >"$S/a12.rows"
@@ -153,7 +201,7 @@ row "$(verdict $rc)" A13-03 "NewError refuses operation_in_progress, no_such_cod
 
 # stdonly DIR: go list -deps of ecd/problem in DIR names no package outside the standard library but itself
 stdonly() {
-	(cd "$1" && GOPROXY=off go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' $PROB) >"$S/deps" 2>&1 || { show "$S/deps" 5; return 2; }
+	(cd "$1" && go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' $PROB) >"$S/deps" 2>&1 || { show "$S/deps" 5; return 2; }
 	grep -v -x -e '' -e 'github.com/fiberfx/mx-echo/v7/ecd/problem' "$S/deps" >"$S/deps.bad"
 	echo "    packages outside the standard library: $(tr '\n' ' ' <"$S/deps.bad")($(grep -c . "$S/deps.bad"))"
 	[ ! -s "$S/deps.bad" ]
@@ -330,6 +378,9 @@ ok=1
 row "$(verdict $ok)" R4-90 "rows/lockstep.sh at the head exits 0 (rc $rc)" "$s"
 
 s=$(date +%s)
+if ! command -v yq >/dev/null 2>&1 || ! command -v golangci-lint >/dev/null 2>&1; then
+	row CNM R4-91 "workflows check and modules need yq and golangci-lint on PATH: yq $(command -v yq || echo absent), golangci-lint $(command -v golangci-lint || echo absent)" "$s"
+else
 workflow "$WT" "$WT/mx.yml" check r91c
 a=$?
 cb=$wfbad
@@ -337,6 +388,7 @@ workflow "$WT" "$WT/mx.yml" modules r91m
 b=$?
 for j in $cb $wfbad; do echo "    $j:"; show "$S/r91c.$j.log" 10 2>/dev/null; show "$S/r91m.$j.log" 10 2>/dev/null; done
 row "$(verdict $((a + b)))" R4-91 "every job of workflows check and modules exits 0 at the head (substitute; failed:$cb$wfbad)" "$s"
+fi
 s=$(date +%s)
 if ! command -v mx >/dev/null 2>&1; then
 	row CNM R4-91w "mx workflow check: no mx on PATH; the substitute above is not the engine's verdict" "$s"
@@ -360,7 +412,11 @@ last=$(tail -n 1 "$S/r92")
 echo "    $(grep -c '^ROW ' "$S/r92") rows; $last"
 ok=1
 [ $rc = 0 ] && printf '%s\n' "$last" | grep -Eq '^rows [0-9]+ bad 0 cnm [0-9]+$' && ok=0
-row "$(verdict $ok)" R4-92 "rows/rung2.rows.sh (rung 1's group included) at the head: $last (rc $rc)" "$s"
+if grep -q "^STOP: " "$S/r92"; then
+	row CNM R4-92 "rows/rung2.rows.sh stopped before its rows: $(grep -m 1 "^STOP: " "$S/r92")" "$s"
+else
+	row "$(verdict $ok)" R4-92 "rows/rung2.rows.sh (rung 1's group included) at the head: $last (rc $rc)" "$s"
+fi
 
 s=$(date +%s)
 (cd "$WT" && go vet ./ecd/...) >"$S/r93v" 2>&1
@@ -375,13 +431,24 @@ odd=$(grep '\.' "$S/r93i" | grep -v -x -e 'github.com/fiberfx/mx-echo/v7' -e 'gi
 (cd "$WT" && go mod tidy -diff) >"$S/r93d" 2>&1
 drc=$?
 [ $drc = 0 ] || show "$S/r93d" 10
-rootchg=$(git -C "$WT" diff --name-only "$BASE" HEAD -- go.mod go.sum ':(glob)*.go' | tr '\n' ' ')
 nested=$(cd "$WT" && find ecd -name go.mod -type f | tr '\n' ' ')
 echo "    vet rc $vrc; test -race rc $trc; echoadapter imports outside the standard library, the root and ecd/problem: ${odd:-none} (rc $irc); tidy -diff rc $drc"
-echo "    root go.mod, go.sum and root .go files changed since ${BASE%"${BASE#???????}"}: ${rootchg:-none}; go.mod files under ecd/: ${nested:-none}"
+echo "    go.mod files under ecd/: ${nested:-none}"
 ok=1
-[ $vrc = 0 ] && [ $trc = 0 ] && [ $irc = 0 ] && [ -z "$odd" ] && [ $drc = 0 ] && [ -z "$rootchg" ] && [ -z "$nested" ] && ok=0
-row "$(verdict $ok)" R4-93 "go vet and go test -race of ./ecd/... pass; echoadapter imports only the standard library, the root and ecd/problem; tidy -diff is empty; the root module's files are unchanged and ecd/ holds no go.mod" "$s"
+[ $vrc = 0 ] && [ $trc = 0 ] && [ $irc = 0 ] && [ -z "$odd" ] && [ $drc = 0 ] && [ -z "$nested" ] && ok=0
+row "$(verdict $ok)" R4-93 "go vet and go test -race of ./ecd/... pass; echoadapter imports only the standard library, the root and ecd/problem; tidy -diff is empty; ecd/ holds no go.mod" "$s"
+
+# R4-93g: since the rung's base the root module's go.mod, go.sum and root .go files are unchanged (git history needed)
+s=$(date +%s)
+if git -C "$WT" cat-file -e "$BASE^{commit}" 2>/dev/null; then
+	rootchg=$(git -C "$WT" diff --name-only "$BASE" HEAD -- go.mod go.sum ':(glob)*.go' | tr '\n' ' ')
+	echo "    root go.mod, go.sum and root .go files changed since $BASE: ${rootchg:-none}"
+	ok=1
+	[ -z "$rootchg" ] && ok=0
+	row "$(verdict $ok)" R4-93g "the root go.mod, go.sum and every root .go file are unchanged since the rung's base" "$s"
+else
+	row CNM R4-93g "the rung's base $BASE is not in this repository's history (a container tree is committed without history)" "$s"
+fi
 
 echo "rows $n bad $bad cnm $cnm"
 [ $bad = 0 ]

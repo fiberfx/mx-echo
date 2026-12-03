@@ -82,13 +82,18 @@ while IFS="	" read -r root mp; do
 	(cd "$base" && tar -cf - -T "$tmp/files") | (cd "$z" && tar -xf -) || exit 1
 	[ -z "$extra" ] || cp "$tree/LICENSE" "$z/LICENSE"
 	rm -f "$d/$v.zip"
-	(cd "$tmp/z" && zip -q -X -D -r "$d/$v.zip" "$mp@$v") || { echo "trial-proxy: zip failed for $mp" >&2; exit 1; }
-
 	(cd "$tmp/z" && find "$mp@$v" -type f | LC_ALL=C sort) >"$tmp/names"
+	if command -v zip >/dev/null 2>&1; then
+		(cd "$tmp/z" && zip -q -X -D -r "$d/$v.zip" "$mp@$v") || { echo "trial-proxy: zip failed for $mp" >&2; exit 1; }
+	else
+		# no zip (the row container): Perl's core IO::Compress::Zip writes the same entries, files only, no extra fields
+		(cd "$tmp/z" && perl -MIO::Compress::Zip=zip,\$ZipError -e 'my $o = shift; my @f = <STDIN>; chomp @f; zip(\@f => $o, Minimal => 1, BinModeIn => 1) or die "zip: $ZipError\n"' "$d/$v.zip" <"$tmp/names") ||
+			{ echo "trial-proxy: zip (perl) failed for $mp" >&2; exit 1; }
+	fi
 	nfiles=$(wc -l <"$tmp/names" | tr -d ' ')
 	nentries=$(unzip -Z1 "$d/$v.zip" | wc -l | tr -d ' ')
 	[ "$nfiles" = "$nentries" ] || { echo "trial-proxy: $mp: $nfiles files but $nentries zip entries" >&2; exit 1; }
-	h1=h1:$(cd "$tmp/z" && tr '\n' '\0' <"$tmp/names" | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1 | xxd -r -p | base64)
+	h1=h1:$(cd "$tmp/z" && tr '\n' '\0' <"$tmp/names" | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1 | perl -ne 'chomp; print pack("H*", $_)' | base64)
 	bytes=$(wc -c <"$d/$v.zip" | tr -d ' ')
 	echo "module $mp"
 	echo "  root $root  files $nfiles  zip $bytes bytes"
@@ -96,7 +101,8 @@ while IFS="	" read -r root mp; do
 done <"$tmp/roots"
 
 # third-party modules from the local module cache: copy only, no network
-cache=$(go env GOMODCACHE)/cache/download
+# MX_ECHO_MODCACHE: a folder with the layout of a module cache's cache/download (a staged proxy is one), else the host's
+cache=${MX_ECHO_MODCACHE:-$(go env GOMODCACHE)/cache/download}
 : >"$tmp/pins"
 while read -r gm; do
 	root=$(dirname "$gm")
