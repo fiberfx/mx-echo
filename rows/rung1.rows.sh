@@ -117,37 +117,20 @@ else
 fi
 
 # ---- mx-echo.2: the file-proxy trial and the release rows -------------------------------------------------------------
-# candidate DIR MODPATH CHANGELOG-MODULES...: a scratch repo of the tree (tag v7.0.2), then a commit that makes ownerstore
-# its own module MODPATH and opens the 7.1.0 entry with a line for each CHANGELOG-MODULE
+# candidate DIR MODPATH CHANGELOG-MODULES...: a scratch repo of the tree (tag v7.0.2), then the release candidate commit:
+# version.go's Version and ownerstore/go.mod's require of the root read N together (the lockstep gate agrees), the
+# tree's own ownerstore/go.mod declares MODPATH (go.sum is the tree's own), and CHANGELOG.md opens the N entry with a line
+# for each CHANGELOG-MODULE. Since rung 2 ownerstore has its own go.mod and go.sum, and the root's go.sum holds no sqlite.
 candidate() {
 	d=$1 mp=$2; shift 2
 	copy "$d" && (cd "$d" && git init -q && gitc add -A && gitc commit -qm base && git tag v7.0.2) || return 1
-	cat >"$d/ownerstore/go.mod" <<EOF
-module $mp
-
-go 1.27.4
-
-require (
-	github.com/fiberfx/mx-echo/v7 v$N
-	modernc.org/sqlite v1.37.0
-)
-
-require (
-	github.com/dustin/go-humanize v1.0.1 // indirect
-	github.com/google/uuid v1.6.0 // indirect
-	github.com/mattn/go-isatty v0.0.20 // indirect
-	github.com/ncruces/go-strftime v0.1.9 // indirect
-	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	golang.org/x/exp v0.0.0-20250305212735-054e65f0b394 // indirect
-	golang.org/x/sys v0.47.0 // indirect
-	modernc.org/libc v1.62.1 // indirect
-	modernc.org/mathutil v1.7.1 // indirect
-	modernc.org/memory v1.9.1 // indirect
-)
-
-replace github.com/fiberfx/mx-echo/v7 => ../
-EOF
-	cp "$d/go.sum" "$d/ownerstore/go.sum"
+	[ -f "$d/ownerstore/go.mod" ] && [ -f "$d/ownerstore/go.sum" ] || { echo "    the tree has no ownerstore/go.mod and go.sum"; return 1; }
+	sed -e "s|^module .*|module $mp|" -e "s|^\([[:space:]]*\)$root v[^[:space:]]*|\1$root v$N|" \
+		-e "s|^require $root v[^[:space:]]*|require $root v$N|" "$d/ownerstore/go.mod" >"$S/gm" && mv "$S/gm" "$d/ownerstore/go.mod"
+	sed "s|^\([[:space:]]*Version[[:space:]]*=[[:space:]]*\)\"[^\"]*\"|\1\"$N\"|" "$d/version.go" >"$S/vg" && mv "$S/vg" "$d/version.go"
+	grep -qx "module $mp" "$d/ownerstore/go.mod" && grep -Eq "(^|[[:space:]])$root v$N\$" "$d/ownerstore/go.mod" &&
+		grep -q "Version = \"$N\"" "$d/version.go" || { echo "    the candidate's go.mod or version.go does not read $N"; return 1; }
+	sh "$R/lockstep.sh" "$d" | sed -n '$s/^/    candidate: /p'
 	{
 		echo "# Changelog"; echo; echo "## MX Echo v$N — 2026-12-03"; echo
 		for m in "$@"; do echo "- \`$m\`: Changed: the rung 1 fixture."; done
