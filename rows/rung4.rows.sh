@@ -101,6 +101,7 @@ export MX_ECHO_INPUTS=$I MX_ECHO_MODCACHE=$I/gomod
 # M: ECD_DOCS_DIR, else the inputs' ecd-docs folder when it exists, else the mercury checkout
 MDOC=${ECD_DOCS_DIR:-}
 [ -n "$MDOC" ] || { if [ -d "$I/ecd-docs" ]; then MDOC=$I/ecd-docs; else MDOC=/Users/jonny/dev/ecd/mercury/apps/mx-echo-shell/public/media/ecd; fi; }
+export ECD_DOCS_DIR=$MDOC # the ecd-layout job of R4-91 reads it too
 BASE=daa381d5189adfd4412d980b35d1a490a9a802c8
 PROB=./ecd/problem
 ADPT=./ecd/problem/echoadapter
@@ -423,7 +424,8 @@ fi
 s=$(date +%s)
 sh "$R/rung2.rows.sh" >"$S/r92" 2>&1
 rc=$?
-grep -E '^ROW (FAIL|SURVIVED|CNM)' "$S/r92" | sed 's/^/    /'
+# every row of rung 2's group, and of rung 1's inside its R2-93 (indented there), and the lines of its failing jobs
+grep -E '^ *ROW |^    (job |rung1:|candidate:)' "$S/r92" | sed 's/^/    /'
 last=$(tail -n 1 "$S/r92")
 echo "    $(grep -c '^ROW ' "$S/r92") rows; $last"
 ok=1
