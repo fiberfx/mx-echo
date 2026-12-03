@@ -1,5 +1,5 @@
 #!/bin/sh
-# ownerstore.rows.sh: the rows of package ownerstore (github.com/fiberfx/mx-echo/v7/ownerstore, the SQLite owner store),
+# ownerstore.rows.sh: the rows of package ownerstore (module github.com/fiberfx/mx-echo/ownerstore/v7, the SQLite owner store),
 # for flow:row-container and for m5.
 #
 # In the row container it starts in /w, where the tree of the revision is unpacked, and its exit status is the result. The
@@ -18,10 +18,10 @@
 # Rows, each "ROW PASS|FAIL name (seconds)":
 #   modules       go mod download from the proxy, in the folder OS_DIR below
 #   gofmt         gofmt -l ownerstore is empty
-#   vet           go vet ./ownerstore/ with CGO_ENABLED=0, for linux, windows and darwin
-#   test          go test ./ownerstore/ with CGO_ENABLED=0: every test passes
-#   race          go test -race ./ownerstore/ with cgo on
-#   build         CGO_ENABLED=0 go build ./ownerstore/ for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64
+#   vet           go vet . in ownerstore/ with CGO_ENABLED=0, for linux, windows and darwin
+#   test          go test . in ownerstore/ with CGO_ENABLED=0: every test passes
+#   race          go test -race . in ownerstore/ with cgo on
+#   build         CGO_ENABLED=0 go build . in ownerstore/ for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64
 #   no-cgo        no dependency outside the standard library has cgo files (the standard library's net and os/user
 #                 use cgo only when it is on, and every build above runs with it off)
 #   vectors       TestOutcomeVectors checks all 36 steps of outcomes.tsv; TestRowsMapping holds
@@ -29,10 +29,11 @@
 #   mutant-*      a copy of the tree with one line changed turns the named test red (11 mutants)
 # Exit 0 only when every row passed.
 set -u
-# Where ownerstore's Go commands run, and the package they name: both relative (OS_DIR to the tree). Today ownerstore is a
-# package of the root module. When it has its own go.mod, these two lines are the only ones to change.
-OS_DIR=.
-OS_PKG=./ownerstore/
+# Where ownerstore's Go commands run, and the package they name: OS_DIR relative to the tree, OS_PKG relative to OS_DIR.
+# ownerstore is its own module, so every go command runs in its folder and names the package at that folder's root. Its
+# go.mod replaces the root module with ../, so the tree (or a copy of it) holds both.
+OS_DIR=ownerstore
+OS_PKG=.
 
 TREE=${MX_ECHO_TREE:-/w}
 I=${MX_ECHO_INPUTS:-/w/inputs}
@@ -52,7 +53,7 @@ fails=0
 t0=$(date +%s)
 
 command -v go >/dev/null || { echo "RESULT could-not-measure: no go in the image"; exit 4; }
-[ -f go.mod ] || { echo "STOP: no go.mod in the tree"; exit 2; }
+[ -f "$OS_DIR/go.mod" ] || { echo "STOP: no go.mod in $OS_DIR of the tree"; exit 2; }
 # the module proxy: stage it from the host's module cache when the inputs hold none, before HOME and GOPATH change
 if [ -d "$I/gomod" ]; then
 	echo "proxy: $I/gomod exists, used as is"
@@ -67,7 +68,7 @@ export GOPROXY="file://$I/gomod" GOFLAGS='-modcacherw -mod=readonly'
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 
 echo "env: $(uname -sm); $(go version); $(ncpu) CPUs seen; GOPROXY=$GOPROXY; gcc: $(command -v gcc cc 2>/dev/null | tr '\n' ' ')"
-echo "module: $(sed -n 's/^module //p' go.mod); go.mod sha256 $(sha256 go.mod | cut -c1-16), go.sum $(sha256 go.sum | cut -c1-16)"
+echo "module: $(sed -n 's/^module //p' "$OS_DIR/go.mod"); go.mod sha256 $(sha256 "$OS_DIR/go.mod" | cut -c1-16), go.sum $(sha256 "$OS_DIR/go.sum" | cut -c1-16)"
 echo "files: $(ls ownerstore | tr '\n' ' ')"
 
 # row NAME RC START: one line with the verdict and the seconds since START
