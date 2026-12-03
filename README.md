@@ -87,7 +87,7 @@ Eight standalone packages were added from v6.2.0 to v6.5.0, and `ownerstore` in 
 | `github.com/fiberfx/mx-echo/v7/route/pattern` | Read a route pattern into its static, parameter and wildcard parts with pure functions |
 | `github.com/fiberfx/mx-echo/v7/outcome` | Classify how a request ended and decide the status of an error response with pure functions |
 | `github.com/fiberfx/mx-echo/v7/reqid` | Name a request with a small value ordered by time, parse an incoming `traceparent`, and mint and read Ecd IDs (eids), the COR correlation value among them |
-| `github.com/fiberfx/mx-echo/v7/ownerstore` | Keep a service's state in one SQLite file under Ecd ID keys, with the four outcomes of a write (committed, conflict, refused, unknown), a changefeed, durability classes D1 and D2 and one owner at a time |
+| `github.com/fiberfx/mx-echo/ownerstore/v7` (its own module) | Keep a service's state in one SQLite file under Ecd ID keys, with the four outcomes of a write (committed, conflict, refused, unknown), a changefeed, durability classes D1 and D2 and one owner at a time |
 | `github.com/fiberfx/mx-echo/v7/observe` | Describe one finished request as a value, write it as JSON and hand it to a sink |
 | `github.com/fiberfx/mx-echo/v7/observe/stdhttp` | Name and observe the requests of any `http.Handler`, with the standard mux's pattern |
 | `github.com/fiberfx/mx-echo/v7/fibervisor` | Read the attempt the fv supervisor gave the process, state the build, and write observations as JSON lines |
