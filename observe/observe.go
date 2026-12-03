@@ -18,6 +18,7 @@ const None = "none"
 // Admission says where routing ended for a request. The zero value is AdmissionUnknown.
 type Admission uint8
 
+// The Admission values, one for each place where routing can end.
 const (
 	AdmissionUnknown Admission = iota // the caller cannot tell (the standard mux with no pattern)
 	BeforeRouting                     // refused or answered before the router ran: no pattern, no handler

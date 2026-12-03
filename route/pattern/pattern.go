@@ -8,6 +8,7 @@ package pattern
 // Kind says what one part of a route pattern matches. The zero value is Static.
 type Kind uint8
 
+// The Kind values, one for each kind of part a pattern has.
 const (
 	Static Kind = iota // literal text
 	Param              // one path segment, written :name
