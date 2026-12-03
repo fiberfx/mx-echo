@@ -97,6 +97,12 @@ jobs:
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
+  # The layout of ecd/: the table of import paths, the module rule and the licence header (rows/ecd-layout.sh).
+  ecd-layout:
+    argv: [sh, rows/ecd-layout.sh]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   # The package modules. mod-root is the root package whole: the core, its adapters and its three opt-ins.
   mod-root:
     argv: [go, test, .]
