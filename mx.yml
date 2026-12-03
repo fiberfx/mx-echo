@@ -3,8 +3,9 @@
 # is checked with none of them in use (README.md:7).
 #
 #   mx job --list, mx workflow --list   what this file declares; `mx job --plan NAME` checks one job without running it
-#   mx workflow check       lint, then vet, then the race suite, as `make check` runs them
-#   mx workflow modules     the suite of each package module, one job each, with no order between them
+#   mx workflow check       lint, then vet, then the race suite, and tidy, in every module folder, as `make check` runs them
+#   mx workflow modules     the suite of each package module of the root, and of each nested Go module, one job each, with no
+#                           order between them
 #   mx workflow optin       the root's default path with no opt-in in use, then each opt-in on its own
 #   mx workflow reference   the reference service (examples/reference): build, then serve it on 127.0.0.1:8080
 #
@@ -19,6 +20,21 @@
 # The opt-in join (fibervisor, observe/stdhttp) stays out of the root; root_imports_test.go holds that rule.
 # A Go package cannot be tested file by file, so each optin-* job selects the root's tests by name with -run. A new test
 # for one of these features must match that job's pattern, or the job does not run it.
+#
+# The Go modules. `go test ./...` stops at a nested go.mod, so the root's jobs do not reach a nested module. Each nested
+# module F therefore has five jobs of its own, and row module-jobs of rows/mx-echo.rows.sh fails when one is missing, is
+# no step of its workflow, or names a folder that holds no go.mod. A module folder is a folder that holds a go.mod, found
+# by find, relative to the root (`.` is the root); a path with a component .git, vendor, testdata, or one that starts with
+# _ or ".", is not one (Go's ./... skips it; a go.mod there is a fixture). Today the root is the only module; its jobs
+# are the unsuffixed ones below. A job has no working directory, so a nested module's jobs name the folder with `go -C`;
+# golangci-lint has no -C flag, so its job changes the directory itself. For F (the suffix is F with / written as -):
+#   lint-F:  argv: [sh, -c, "cd F && exec golangci-lint run ./..."]    step {id: lint-F, job: lint-F} of workflow check
+#   vet-F:   argv: [go, -C, F, vet, ./...]                             step {id: vet-F, job: vet-F, needs: [lint-F]}
+#   race-F:  argv: [go, -C, F, test, -race, ./...]                     step {id: race-F, job: race-F, needs: [vet-F]}
+#   tidy-F:  argv: [go, -C, F, mod, tidy, -diff]                       step {id: tidy-F, job: tidy-F}
+#   mod-F:   argv: [go, -C, F, test, ./...]                            step {id: F, job: mod-F} of workflow modules
+# Each of the five also has `env: {GOWORK: "off"}`, `worker: go` and `requires: {load: heavy}`; every job that runs go or
+# golangci-lint sets GOWORK=off. Until ownerstore has its own go.mod, mod-ownerstore tests it as a package of the root.
 #
 # Where the jobs run:
 # - Every job that compiles runs on the worker `go`, which names the lane darwin (.mxrc.yml). That lane is m5 itself, on
@@ -165,6 +181,7 @@ jobs:
     requires: {load: heavy}
   reference-build:
     argv: [go, build, -o, reference.out, ./examples/reference]
+    env: {GOWORK: "off"}
   reference-serve:
     argv: [./reference.out, --addr, "127.0.0.1:8080"]
   reference-probe:
@@ -175,6 +192,7 @@ workflows:
       - {id: lint, job: lint}
       - {id: vet, job: vet, needs: [lint]}
       - {id: race, job: race, needs: [vet]}
+      - {id: tidy, job: tidy}
   modules:
     steps:
       - {id: root, job: mod-root}
