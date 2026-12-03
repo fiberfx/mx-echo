@@ -1,41 +1,162 @@
-# MX Echo's mx.yml, 21 Nov 2026: the framework's checks and its reference service as MX jobs. What runs today and what waits:
+# MX Echo's mx.yml, 3 Dec 2026: the module's checks as MX jobs. Each package module has its own job, and so does each
+# opt-in that the root package carries, so each feature added since v6.3.0 is checked on its own, and the default path
+# is checked with none of them in use (README.md:7).
 #
-# - Read by today's engine (mx/mx-exec/src/config.rs:10-15, plan.rs:13-18): `mx.version`, `jobs.NAME.argv` and
-#   `.env`, and `workflows.NAME.steps` with `id`, `job` and `needs`. Every job's cwd is this directory. `mx run --list`
-#   and `mx run --plan TARGET` read this file and start nothing. Nothing else is in it: no `fv:` block, no `tasks:`.
-# - The Makefile stays the contributor's entry point. Each job is one of its targets by argv, and `make check` is the
-#   workflow `check` (lint, then vet, then race, each after the one before succeeded, as make runs them). `tidy` is
-#   CLAUDE.md's manifest check; `lint` needs golangci-lint on PATH (`make init` installs it), else the unit exits 127.
-# - The Go jobs and `lint` do not run under today's engine: a job starts with a cleared environment, its `env` and PATH
-#   only (mx/mx-exec/src/attempt.rs:7-8, :388), so go finds no HOME and hence no module or build cache ("go: module
-#   cache not found: neither GOMODCACHE nor GOPATH is set", mercury/apps/fibervisor/mx.yml, row run 20261121T060651Z).
-#   Go refuses a relative cache path, and no path of one machine belongs here. They wait on environment inheritance:
-#   A4.3 `env_inherit` (specs/mx-exec/stories/mx-exec.4.aus.md:60, proposed) and SDMR 3 of
-#   kan/plans/squads/mx-box/supervision/taskfile/brief.md:209 (open). With it, add `env_inherit: true` to each Go job.
-# - The reference service (examples/reference): `reference-build` writes reference.out (ignored by .gitignore's *.out),
-#   `reference-serve` serves it on 127.0.0.1:8080, the workflow `reference` is the two in order, and `reference-probe` asks
-#   GET /api/healthz once with curl, which needs no HOME, so it runs today as written. Under mx a running job is stopped
-#   with SIGTERM and SIGKILL after 500 ms (attempt.rs:64), shorter than the service's 3 s drain, so a stop with a request
-#   still running is a kill. A service lifetime, readiness on /api/healthz and a stop grace of 4 s are designed, not
-#   built: specs/mx/design/mx-exec.design.md:221, :227, :444 (mx-exec.4). Supervising it with `fv up` waits on fv
-#   reading `fv.services` (RUL-738, not landed on ecd/kan); its row would be
-#   `reference-serve: {ready: {http: "http://127.0.0.1:8080/api/healthz", within: 30s}, grace: 4s}`.
+#   mx job --list, mx workflow --list   what this file declares; `mx job --plan NAME` checks one job without running it
+#   mx workflow check       lint, then vet, then the race suite, as `make check` runs them
+#   mx workflow modules     the suite of each package module, one job each, with no order between them
+#   mx workflow optin       the root's default path with no opt-in in use, then each opt-in on its own
+#   mx workflow reference   the reference service (examples/reference): build, then serve it on 127.0.0.1:8080
+#
+# The modules. The root package `echo` has three parts:
+# - The core: dispatch, routing, context, response and errors.
+# - Adapters whose bodies live in packages: bind.go and binder_generic.go (bodies in bind and internal/bindengine),
+#   ip.go and scheme.go (in internal/trust), and server.go (in server).
+# - Three opt-ins:
+#   - Config.Observer (v6.3.0): observe.go, with seams in echo.go and context.go.
+#   - Echo.Freeze (v6.4.0): in echo.go.
+#   - StartConfig.OnStop and Owner (v6.4.0): in server.go.
+# The opt-in join (fibervisor, observe/stdhttp) stays out of the root; root_imports_test.go holds that rule.
+# A Go package cannot be tested file by file, so each optin-* job selects the root's tests by name with -run. A new test
+# for one of these features must match that job's pattern, or the job does not run it.
+#
+# Where the jobs run:
+# - Every job that compiles runs on the worker `go`, which names the lane darwin (.mxrc.yml). That lane is m5 itself, on
+#   the process backend, one job at a time. Go comes from m5's PATH (go1.27.4, this module's minimum), with m5's
+#   network and module cache.
+# - Each of these jobs also requires {load: heavy}, so a light lane (the devbox) refuses it.
+# - ecd-120 (lane heavy) is closed to these jobs until TVM's new kernel is installed (the Operator, 3 Dec 2026).
+#   Moving them there is `lane: heavy` in the worker. That lane is offline (network: none), so Go would find its
+#   modules only in the image's cache or in an input sent with the job.
+# - Every Go job sets GOWORK=off, so a contributor's go.work never enters it.
+# - The reference jobs keep their shape of 21 Nov: build and serve on the host that runs mx. Their place is a dev-loop
+#   task under `tasks:` (mx task, any OS), once mx-task ships beside mx. reference-probe asks GET /api/healthz once.
+#
+# What mx's engine does:
+# - It runs on Linux only. It dispatches from a Linux host to m5 over ssh. mx 0.7.0 exits 3 on any other OS
+#   (crates/mx/src/engine/mod.rs:450-471). On m5, `scripts/mxrc/mxrc run darwin` runs a job's argv on the same lane.
+# - A job starts in a cleared environment with its own `env`, plus PATH and HOME (mx e0d0c766, after 0.7.0). On a lane
+#   the lane's own HOME and PATH stand.
+# - A running job is stopped with SIGTERM, then SIGKILL after 500 ms (attempt.rs). That is shorter than the reference
+#   service's 3 s drain, so stopping it while a request runs kills that request.
 mx:
   version: 1
+  workers:
+    go: {kind: lane, lane: darwin, concurrency: 1}
 jobs:
   lint:
     argv: [golangci-lint, run, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   vet:
     argv: [go, vet, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   test:
     argv: [go, test, -short, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   race:
     argv: [go, test, -race, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   bench:
     argv: [go, test, "-run=^$", -bench=., -benchmem, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   tidy:
     argv: [go, mod, tidy, -diff]
     env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  # The package modules. mod-root is the root package whole: the core, its adapters and its three opt-ins.
+  mod-root:
+    argv: [go, test, .]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-bind:
+    argv: [go, test, ./bind]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-pattern:
+    argv: [go, test, ./route/pattern]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-server:
+    argv: [go, test, ./server]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-outcome:
+    argv: [go, test, ./outcome]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-reqid:
+    argv: [go, test, ./reqid]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-observe:
+    argv: [go, test, ./observe/...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-internal:
+    argv: [go, test, ./internal/...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-middleware:
+    argv: [go, test, ./middleware]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-echotest:
+    argv: [go, test, ./echotest]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-fibervisor:
+    argv: [go, test, ./fibervisor]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-ownerstore:
+    argv: [go, test, ./ownerstore]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  # The root's opt-ins, selected by test name. optin-off checks the default path with none of them in use: the import
+  # rule, the allocation guards with no observer, and the error handlers unchanged.
+  optin-off:
+    argv: [go, test, "-run=^(TestRootImports|TestServeHTTPAllocs|TestAllocMeterViolation|TestObserverOffAllocs|TestErrorHandlersUnchanged)", .]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  optin-observe:
+    argv: [go, test, "-run=^(TestObserv|TestAdmission|TestKinds|TestNamedOnce|TestOneObservation|TestKindAndStatus|TestFibervisorShape)", .]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  optin-freeze:
+    argv: [go, test, "-run=^TestFreeze", .]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  optin-stop:
+    argv: [go, test, "-run=^TestStartConfigStop", .]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   reference-build:
     argv: [go, build, -o, reference.out, ./examples/reference]
   reference-serve:
@@ -48,6 +169,26 @@ workflows:
       - {id: lint, job: lint}
       - {id: vet, job: vet, needs: [lint]}
       - {id: race, job: race, needs: [vet]}
+  modules:
+    steps:
+      - {id: root, job: mod-root}
+      - {id: bind, job: mod-bind}
+      - {id: pattern, job: mod-pattern}
+      - {id: server, job: mod-server}
+      - {id: outcome, job: mod-outcome}
+      - {id: reqid, job: mod-reqid}
+      - {id: observe, job: mod-observe}
+      - {id: internal, job: mod-internal}
+      - {id: middleware, job: mod-middleware}
+      - {id: echotest, job: mod-echotest}
+      - {id: fibervisor, job: mod-fibervisor}
+      - {id: ownerstore, job: mod-ownerstore}
+  optin:
+    steps:
+      - {id: off, job: optin-off}
+      - {id: observe, job: optin-observe, needs: [off]}
+      - {id: freeze, job: optin-freeze, needs: [off]}
+      - {id: stop, job: optin-stop, needs: [off]}
   reference:
     steps:
       - {id: build, job: reference-build}
