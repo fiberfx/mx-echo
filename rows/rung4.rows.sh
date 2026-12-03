@@ -6,8 +6,8 @@
 # (gomod staged on m5 by `sh rows/gomod-stage.sh <tree> <staged>/gomod`). Elsewhere it reads the folder above rows/.
 # It never writes in the tree: a tree without .git is first committed in a scratch repository (fixed identity), and every
 # row, rung 2's and rung 1's groups included, runs from there; the member rows run on copies made from `git archive HEAD`
-# in a scratch folder (mktemp -d), and every plant changes only such a copy. It needs go, git, tar, awk and sed; yq and
-# golangci-lint for R4-91 and rung 2's group (CNM without them). Go runs offline from the module proxy, with HOME, GOPATH
+# in a scratch folder (mktemp -d), and every plant changes only such a copy. It needs go, git, tar, awk and sed; mx.yml is
+# read by rows/mxyml.sh (no yq); a lint job is CNM without golangci-lint. Go runs offline from the module proxy, with HOME, GOPATH
 # and GOCACHE in the scratch folder.
 #
 # M, ECD's docs, is read through ECD_DOCS_DIR (default: the inputs' ecd-docs folder when it exists, else
@@ -39,7 +39,8 @@
 #                                                plant A14-06p: A14-01p's copy, where the Example must fail
 #   R4-90   head       rows/lockstep.sh exits 0
 #   R4-91   head       every job of workflows check and modules: its argv with its env exits 0 at the head (a substitute
-#                      for mx's engine); R4-91w, the engine's own verdict, is CNM where mx refuses this OS
+#                      for mx's engine), and the jobs lockstep and ecd-layout (in no workflow); R4-91l: the lint jobs are
+#                      CNM where golangci-lint is absent; R4-91w, the engine's own verdict, is CNM where mx refuses this OS
 #   R4-92   head       rows/rung2.rows.sh (which reruns rung 1's group) ends with bad 0
 #   R4-93   head       go vet and go test -race of ./ecd/...; and the rulings: echoadapter imports only the standard library,
 #                      the root package and ecd/problem; go mod tidy -diff is empty; no go.mod exists under ecd/
@@ -60,7 +61,6 @@ S=$(mktemp -d) || exit 2
 trap 'chmod -R u+w "$S" 2>/dev/null; rm -rf "$S"' EXIT
 trap 'exit 1' HUP INT TERM
 export COPYFILE_DISABLE=1 # macOS tar: no ._ files in a copy
-command -v yq >/dev/null 2>&1 || { [ -x /opt/homebrew/bin/yq ] && PATH=$PATH:/opt/homebrew/bin; }
 for t in go git tar awk sed; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
 # the inputs folder (MX_ECHO_INPUTS; default /w/inputs in a container, a scratch folder elsewhere); its gomod folder is
 # the module proxy, as rows/mx-echo.rows.sh reads it, and the docs may come as its ecd-docs folder
@@ -80,6 +80,7 @@ else
 	WT=$S/tree
 fi
 R=$WT/rows
+. "$R/mxyml.sh"
 T=$R/testdata/rung4
 # the proxy is staged from the host's module cache (copy only) when it does not exist, before HOME and GOPATH change. Go
 # then runs offline from it, with HOME, GOPATH and GOCACHE in the scratch folder; MX_ECHO_INPUTS passes it to rung 2's
@@ -346,8 +347,7 @@ if [ "${RUNG4_HEAD:-1}" = 0 ]; then
 fi
 # runjob DIR YML JOB LOG: the job's env and argv from YML, run in DIR as the lane would run them; its exit status
 runjob() {
-	yq -r ".jobs.\"$3\".env // {} | to_entries | .[] | .key + \"=\" + .value" "$2" >"$S/argv" &&
-		yq -r ".jobs.\"$3\".argv[]" "$2" >>"$S/argv" || return 2
+	mxyml_argv "$2" "$3" >"$S/argv" || return 2
 	(
 		cd "$1" || exit 2
 		set --
@@ -355,10 +355,17 @@ runjob() {
 		env "$@"
 	) >"$4" 2>&1
 }
-# workflow DIR YML WF TAG: every step's job of WF in order (substitute); one line per job; sets wfbad; 0 when all exit 0
+# workflow DIR YML WF TAG: every step's job of WF in order (substitute, mx.yml read by rows/mxyml.sh); one line per job;
+# sets wfbad, and wfcnm (the lint jobs not run: no golangci-lint on PATH); 0 when every job run exited 0
 workflow() {
-	wfbad=
-	for j in $(yq -r ".workflows.\"$3\".steps[].job" "$2"); do
+	wfbad= wfcnm=
+	mxyml_steps "$2" "$3" >"$S/steps" || return 2
+	for j in $(cat "$S/steps"); do
+		if mxyml_lint "$2" "$j" && ! command -v golangci-lint >/dev/null 2>&1; then
+			echo "    job $j CNM (no golangci-lint on PATH)"
+			wfcnm="$wfcnm $j"
+			continue
+		fi
 		t=$(date +%s)
 		runjob "$1" "$2" "$j" "$S/$4.$j.log"
 		jrc=$?
@@ -378,17 +385,26 @@ ok=1
 row "$(verdict $ok)" R4-90 "rows/lockstep.sh at the head exits 0 (rc $rc)" "$s"
 
 s=$(date +%s)
-if ! command -v yq >/dev/null 2>&1 || ! command -v golangci-lint >/dev/null 2>&1; then
-	row CNM R4-91 "workflows check and modules need yq and golangci-lint on PATH: yq $(command -v yq || echo absent), golangci-lint $(command -v golangci-lint || echo absent)" "$s"
-else
 workflow "$WT" "$WT/mx.yml" check r91c
 a=$?
 cb=$wfbad
+cc=$wfcnm
 workflow "$WT" "$WT/mx.yml" modules r91m
 b=$?
+# the two jobs of no workflow: the gate and the ecd/ layout rows
+xbad=
+for j in lockstep ecd-layout; do
+	t=$(date +%s)
+	runjob "$WT" "$WT/mx.yml" "$j" "$S/r91x.$j.log"
+	jrc=$?
+	echo "    job $j rc $jrc ($(($(date +%s) - t))s): $(tail -n 1 "$S/r91x.$j.log")"
+	[ $jrc = 0 ] || { xbad="$xbad $j"; show "$S/r91x.$j.log" 10; }
+done
 for j in $cb $wfbad; do echo "    $j:"; show "$S/r91c.$j.log" 10 2>/dev/null; show "$S/r91m.$j.log" 10 2>/dev/null; done
-row "$(verdict $((a + b)))" R4-91 "every job of workflows check and modules exits 0 at the head (substitute; failed:$cb$wfbad)" "$s"
-fi
+ok=$((a + b))
+[ -z "$xbad" ] || ok=1
+row "$(verdict $ok)" R4-91 "every job of workflows check and modules, and the jobs lockstep and ecd-layout, exits 0 at the head (substitute; failed:$cb$wfbad$xbad)" "$s"
+[ -z "$cc$wfcnm" ] || row CNM R4-91l "the lint jobs of the head ($cc$wfcnm): no golangci-lint on PATH; the other jobs counted in R4-91" "$s"
 s=$(date +%s)
 if ! command -v mx >/dev/null 2>&1; then
 	row CNM R4-91w "mx workflow check: no mx on PATH; the substitute above is not the engine's verdict" "$s"

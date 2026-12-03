@@ -2,10 +2,12 @@
 # rung2.rows.sh: the rows group R2- of KAN rung mx-echo.rung.2 (stories mx-echo.3 and mx-echo.4), run on m5's darwin lane:
 #   scripts/mxrc/mxrc run darwin --name mx-echo-rung-2 --deadline 20m -- sh <tree>/rows/rung2.rows.sh
 # It reads the tree it lives in and never writes there: every violating case and every plant runs on a copy in a scratch
-# folder (mktemp -d) made from `git archive HEAD` of the tree. It needs go, yq (v4) and golangci-lint on PATH.
+# folder (mktemp -d) made from `git archive HEAD` of the tree. It needs go and git on PATH; golangci-lint for the lint jobs
+# (each is CNM without it, and the group goes on).
 #
 # mx's engine runs on Linux only (mx workflow and mx job exit 3 on macOS). Where a row names a workflow, it reads each
-# step's job from mx.yml with yq, in the workflow's order, and runs the job's argv with the job's env in the folder of the
+# step's job from mx.yml with rows/mxyml.sh (an awk reader: the row container has no yq), in the workflow's order, and runs
+# the job's argv with the job's env in the folder of the
 # tree: a substitute. Its verdict is the row's; the workflow's own pass or fail through the engine is a separate CNM row
 # (R2-01w, R2-02w, R2-91w), never counted as a pass.
 #
@@ -41,8 +43,8 @@ S=$(mktemp -d) || exit 2
 trap 'chmod -R u+w "$S" 2>/dev/null; rm -rf "$S"' EXIT
 trap 'exit 1' HUP INT TERM
 export GOWORK=off
-command -v yq >/dev/null 2>&1 || { [ -x /opt/homebrew/bin/yq ] && PATH=$PATH:/opt/homebrew/bin; }
-for t in go yq golangci-lint git; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
+for t in go git; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
+. "$R/mxyml.sh"
 # rows/trial-proxy.sh (R2-07) writes its zips with zip, or with Perl's IO::Compress::Zip where zip is absent
 command -v zip >/dev/null 2>&1 || command -v perl >/dev/null 2>&1 || { echo "STOP: neither zip nor perl on PATH"; exit 2; }
 # the inputs folder of the rows scripts: MX_ECHO_INPUTS (a caller's staged proxy, as in a row container), else a scratch folder
@@ -73,8 +75,7 @@ edit() { f=$1; shift; sed "$@" "$f" >"$f.new" && mv "$f.new" "$f"; }
 
 # runjob DIR YML JOB LOG: the job's env and argv from YML, run in DIR as the lane would run them; its exit status
 runjob() {
-	yq -r ".jobs.\"$3\".env // {} | to_entries | .[] | .key + \"=\" + .value" "$2" >"$S/argv" &&
-		yq -r ".jobs.\"$3\".argv[]" "$2" >>"$S/argv" || return 2
+	mxyml_argv "$2" "$3" >"$S/argv" || return 2
 	(
 		cd "$1" || exit 2
 		set --
@@ -82,11 +83,18 @@ runjob() {
 		env "$@"
 	) >"$4" 2>&1
 }
-# workflow DIR YML WF TAG: every step's job of WF in order (substitute); prints one line per job, sets wfjobs and wfbad,
-# keeps each log as $S/TAG.JOB.log; returns 0 when every job exited 0
+# workflow DIR YML WF TAG: every step's job of WF in order (substitute); prints one line per job, sets wfjobs, wfbad and
+# wfcnm (the lint jobs not run: no golangci-lint on PATH), keeps each log as $S/TAG.JOB.log; returns 0 when every job run
+# exited 0
 workflow() {
-	wfjobs= wfbad=
-	for j in $(yq -r ".workflows.\"$3\".steps[].job" "$2"); do
+	wfjobs= wfbad= wfcnm=
+	mxyml_steps "$2" "$3" >"$S/steps" || return 2
+	for j in $(cat "$S/steps"); do
+		if mxyml_lint "$2" "$j" && ! command -v golangci-lint >/dev/null 2>&1; then
+			echo "    job $j CNM (no golangci-lint on PATH)"
+			wfcnm="$wfcnm $j"
+			continue
+		fi
 		t=$(date +%s)
 		runjob "$1" "$2" "$j" "$S/$4.$j.log"
 		rc=$?
@@ -224,7 +232,7 @@ engine "$c1" modules R2-02w
 
 # gowork YML: the jobs whose argv runs go or golangci-lint and whose env lacks GOWORK=off (none: exit 0)
 gowork() {
-	yq -r '.jobs | to_entries | .[] | select((.value.argv[0] == "go") or ((.value.argv | join(" ")) | test("(^|[ ;&|])(go|golangci-lint) "))) | select(.value.env.GOWORK != "off") | .key' "$1" >"$S/gowork" || return 2
+	mxyml_gowork "$1" >"$S/gowork" || return 2
 	[ ! -s "$S/gowork" ]
 }
 # staged DIR PROXY: every (module, version) of every go.sum under DIR (outside .git) is in PROXY: its .mod, and its .zip
@@ -256,8 +264,7 @@ ok=1
 row "$(verdict $ok)" R2-03 "every Go job sets GOWORK=off, and the staged proxy holds every pin of every go.sum" "$s"
 
 s=$(date +%s)
-cp "$WT/mx.yml" "$S/mx.r03p.yml"
-yq -i 'del(.jobs.vet.env)' "$S/mx.r03p.yml"
+mxyml_dropenv "$WT/mx.yml" vet >"$S/mx.r03p.yml"
 gowork "$S/mx.r03p.yml"
 g=$?
 echo "    jobs without GOWORK=off: $(tr '\n' ' ' <"$S/gowork")(rc $g)"
@@ -386,10 +393,12 @@ s=$(date +%s)
 workflow "$WT" "$WT/mx.yml" check r91c
 a=$?
 cb=$wfbad
+cc=$wfcnm
 workflow "$WT" "$WT/mx.yml" modules r91m
 b=$?
 for j in $cb $wfbad; do echo "    $j:"; show "$S/r91c.$j.log" 10 2>/dev/null; show "$S/r91m.$j.log" 10 2>/dev/null; done
 row "$(verdict $((a + b)))" R2-91 "every job of workflows check and modules exits 0 at the head (substitute; failed:$cb$wfbad)" "$s"
+[ -z "$cc$wfcnm" ] || row CNM R2-91l "the lint jobs of the head ($cc$wfcnm): no golangci-lint on PATH; the other jobs counted in R2-91" "$s"
 engine "$WT" check R2-91w
 
 echo "rows $n bad $bad cnm $cnm"
