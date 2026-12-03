@@ -74,6 +74,12 @@ jobs:
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
+  # The version gate: version.go, nested go.mod requires and the shell's pin and labels agree (rows/lockstep.sh), before any tag.
+  lockstep:
+    argv: [sh, rows/lockstep.sh, --shell, ../mercury/apps/mx-echo-shell]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   # The package modules. mod-root is the root package whole: the core, its adapters and its three opt-ins.
   mod-root:
     argv: [go, test, .]
