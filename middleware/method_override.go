@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/fiberfx/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7"
 )
 
 // MethodOverrideConfig defines the config for MethodOverride middleware.

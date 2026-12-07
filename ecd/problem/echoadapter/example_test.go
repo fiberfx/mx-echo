@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/fiberfx/mx-echo/v7"
-	"github.com/fiberfx/mx-echo/v7/ecd/problem"
-	"github.com/fiberfx/mx-echo/v7/ecd/problem/echoadapter"
+	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/ecd/problem"
+	"code.jonnify.com/mx-echo/v7/ecd/problem/echoadapter"
 )
 
 // orderRejectedError is an application error; any type with Problem() qualifies.

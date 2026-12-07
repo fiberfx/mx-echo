@@ -23,13 +23,13 @@ Rows are sorted by `m_path`. `quota/redisstore` is named `quota/valkeystore` her
 A package leaves the root module when it brings a third-party requirement that the root does not need, and nothing in the
 root imports it. Such a package is a nested module:
 
-- its path is `github.com/fiberfx/mx-echo/<folder>/v7` (for example `github.com/fiberfx/mx-echo/ecd/audit/auditpg/v7` in
+- its path is `code.jonnify.com/mx-echo/<folder>/v7` (for example `code.jonnify.com/mx-echo/ecd/audit/auditpg/v7` in
   `ecd/audit/auditpg/`), and its tag is `<folder>/v7.1.N`;
-- its `go.mod` requires `github.com/fiberfx/mx-echo/v7` at the current `Version` and replaces it with the relative path to
+- its `go.mod` requires `code.jonnify.com/mx-echo/v7` at the current `Version` and replaces it with the relative path to
   the root (`../../..` from a folder three levels deep);
 - `rows/lockstep.sh` lists it, and `mx.yml` has its five jobs (lint, vet, race, tidy and mod).
 
-Every other package is a root package at `github.com/fiberfx/mx-echo/v7/ecd/<pkg>`. A root package never imports a nested
+Every other package is a root package at `code.jonnify.com/mx-echo/v7/ecd/<pkg>`. A root package never imports a nested
 module, and the root package `echo` never imports anything below `ecd/`. A sub-package of a nested module, such as
 `stripeadmin` in `quotastripe`, belongs to that module.
 

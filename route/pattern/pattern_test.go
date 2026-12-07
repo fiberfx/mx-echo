@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/route/pattern"
+	"code.jonnify.com/mx-echo/v7/route/pattern"
 )
 
 func static(value string) pattern.Part {

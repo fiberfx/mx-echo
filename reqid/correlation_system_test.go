@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/reqid"
+	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
 // corOf builds the COR text of system with reqid's own encoder.

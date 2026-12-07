@@ -49,8 +49,8 @@ for t in go git; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH
 command -v zip >/dev/null 2>&1 || command -v perl >/dev/null 2>&1 || { echo "STOP: neither zip nor perl on PATH"; exit 2; }
 # the inputs folder of the rows scripts: MX_ECHO_INPUTS (a caller's staged proxy, as in a row container), else a scratch folder
 IN=${MX_ECHO_INPUTS:-$S/in}
-root=github.com/fiberfx/mx-echo/v7
-own=github.com/fiberfx/mx-echo/ownerstore/v7
+root=code.jonnify.com/mx-echo/v7
+own=code.jonnify.com/mx-echo/ownerstore/v7
 N=7.1.0
 n=0 bad=0 cnm=0
 echo "rung2: tree $WT at $(git -C "$WT" rev-parse HEAD); $(uname -sm); $(go version); $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -164,7 +164,7 @@ row "$(verdict $ok)" R2-93 "rows/rung1.rows.sh at the head: $last (rc $rc)" "$s"
 fixture() {
 	d=$1
 	mkdir -p "$d/fixmod"
-	printf 'module github.com/fiberfx/mx-echo/fixmod/v7\n\ngo 1.27.4\n' >"$d/fixmod/go.mod"
+	printf 'module code.jonnify.com/mx-echo/fixmod/v7\n\ngo 1.27.4\n' >"$d/fixmod/go.mod"
 	printf '// Package fixmod is the fixture module of rung 2.\npackage fixmod\n\n// One returns 1.\nfunc One() int { return 1 }\n' >"$d/fixmod/fix.go"
 	printf 'package fixmod\n\nimport "testing"\n\nfunc TestOne(t *testing.T) {\n\tif One() != 1 {\n\t\tt.Fatal("One is not 1")\n\t}\n}\n' >"$d/fixmod/fix_test.go"
 	awk '
@@ -226,7 +226,7 @@ runjob "$c1" "$c1/mx.yml" test "$S/r02.test.log"
 trc=$?
 echo "    job test (go test -short ./... at the root of the copy) rc $trc"
 ok=1
-[ $wf != 0 ] && [ "$wfbad" = " mod-fixmod" ] && grep -q "^FAIL[[:space:]]*github.com/fiberfx/mx-echo/fixmod/v7" "$S/r02.mod-fixmod.log" && [ $trc = 0 ] && ok=0
+[ $wf != 0 ] && [ "$wfbad" = " mod-fixmod" ] && grep -q "^FAIL[[:space:]]*code.jonnify.com/mx-echo/fixmod/v7" "$S/r02.mod-fixmod.log" && [ $trc = 0 ] && ok=0
 row "$(verdict $ok)" R2-02 "the fixture's failing test: mod-fixmod exits non-zero naming the module and workflow modules fails (failed:$wfbad), while the root's go test ./... exits $trc (substitute)" "$s"
 engine "$c1" modules R2-02w
 
@@ -244,7 +244,7 @@ staged() {
 	k=0 m=0
 	LC_ALL=C sort -u "$S/pins" >"$S/pins.u"
 	while IFS="	" read -r p v z; do
-		case $p in github.com/fiberfx/mx-echo/*) continue ;; esac
+		case $p in code.jonnify.com/mx-echo/*) continue ;; esac
 		e=$(printf '%s' "$p" | sed -e 's/[A-Z]/!&/g' | tr 'A-Z' 'a-z')
 		ev=$(printf '%s' "$v" | sed -e 's/[A-Z]/!&/g' | tr 'A-Z' 'a-z')
 		if [ -f "$2/$e/@v/$ev.mod" ] && { [ "$z" = 0 ] || [ -f "$2/$e/@v/$ev.zip" ]; }; then k=$((k + 1)); else m=$((m + 1)); echo "    not staged: $p@$v (zip needed: $z)"; fi

@@ -4,9 +4,9 @@
 package middleware
 
 import (
+	"code.jonnify.com/mx-echo/v7"
 	"context"
 	"errors"
-	"github.com/fiberfx/mx-echo/v7"
 	"net/http"
 	"net/http/httptest"
 	"net/url"

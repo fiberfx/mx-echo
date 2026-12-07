@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/reqid"
+	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
 var _ encoding.TextAppender = reqid.Link{}

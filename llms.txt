@@ -3,7 +3,7 @@
 > MX Echo is a high performance, extensible, minimalist Go web framework built on the standard `net/http` library. Echo adds a fast radix-tree router, request binding with pluggable validator, a deep middleware ecosystem, centralized error handling, and template rendering on top of the standard library.
 
 Key facts for LLMs:
-- Import path is `github.com/fiberfx/mx-echo/v7`
+- Import path is `code.jonnify.com/mx-echo/v7`
 - Handlers use `*echo.Context` (pointer to struct)
 - `Context` is a concrete struct, not an interface
 - Logging uses `log/slog`
@@ -24,8 +24,8 @@ import (
     "log/slog"
     "net/http"
 
-    "github.com/fiberfx/mx-echo/v7"
-    "github.com/fiberfx/mx-echo/v7/middleware"
+    "code.jonnify.com/mx-echo/v7"
+    "code.jonnify.com/mx-echo/v7/middleware"
 )
 
 func hello(c *echo.Context) error {

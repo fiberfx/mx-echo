@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/ecd/problem"
+	"code.jonnify.com/mx-echo/v7/ecd/problem"
 )
 
 // want is the expected catalogue row of one code.

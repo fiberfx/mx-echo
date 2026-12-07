@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7"
 )
 
 // ContextConfig is configuration for creating echo.Context for testing purposes.

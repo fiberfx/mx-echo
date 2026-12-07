@@ -64,7 +64,7 @@ row "$(verdict $ok)" R1-01 "lockstep at the tree exits 0, one line per source (r
 # r02 GATE: the R1-02 case with GATE; 0 when the gate behaves as R1-02 requires
 r02() {
 	c=$S/r02.copy; rm -rf "$c"; copy "$c"
-	printf 'module github.com/fiberfx/mx-echo/ownerstore/v7\n\ngo 1.27.4\n\nrequire github.com/fiberfx/mx-echo/v7 v7.1.0\n\nreplace github.com/fiberfx/mx-echo/v7 => ../\n' >"$c/ownerstore/go.mod"
+	printf 'module code.jonnify.com/mx-echo/ownerstore/v7\n\ngo 1.27.4\n\nrequire code.jonnify.com/mx-echo/v7 v7.1.0\n\nreplace code.jonnify.com/mx-echo/v7 => ../\n' >"$c/ownerstore/go.mod"
 	sums "$c" >"$S/r02.before"
 	sh "$1" "$c" >"$S/r02" 2>&1; rc=$?
 	show "$S/r02"
@@ -138,8 +138,8 @@ candidate() {
 	} >"$S/cl" && mv "$S/cl" "$d/CHANGELOG.md"
 	(cd "$d" && gitc add -A && gitc commit -qm "candidate $N")
 }
-root=github.com/fiberfx/mx-echo/v7
-own=github.com/fiberfx/mx-echo/ownerstore/v7
+root=code.jonnify.com/mx-echo/v7
+own=code.jonnify.com/mx-echo/ownerstore/v7
 
 s=$(date +%s)
 ok=1

@@ -14,9 +14,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/fibervisor"
-	"github.com/fiberfx/mx-echo/v7/observe"
-	"github.com/fiberfx/mx-echo/v7/reqid"
+	"code.jonnify.com/mx-echo/v7/fibervisor"
+	"code.jonnify.com/mx-echo/v7/observe"
+	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
 // The traces and paths of fv's own tests (fv/src/id.rs in the mx repository, the helpers trace and key and the test

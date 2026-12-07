@@ -1,4 +1,4 @@
-module github.com/fiberfx/mx-echo/v7
+module code.jonnify.com/mx-echo/v7
 
 go 1.27.4
 

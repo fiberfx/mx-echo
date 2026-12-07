@@ -4,8 +4,8 @@
 // (reqid.EID, 16 bytes), values of at most MaxValue bytes, and the four outcomes of a write of the Ecd store contract
 // (committed, conflict, refused, unknown).
 //
-// Import path: github.com/fiberfx/mx-echo/ownerstore/v7. The package is its own Go module, apart from the root module
-// github.com/fiberfx/mx-echo/v7, so that only a program that imports the store takes SQLite and its dependencies.
+// Import path: code.jonnify.com/mx-echo/ownerstore/v7. The package is its own Go module, apart from the root module
+// code.jonnify.com/mx-echo/v7, so that only a program that imports the store takes SQLite and its dependencies.
 //
 // The store is a single SQLite 3 file in WAL mode, driven by modernc.org/sqlite (pure Go, no cgo). Create writes a
 // new store and Open opens an existing one; Open never creates, initialises, repairs or migrates. Writes go through

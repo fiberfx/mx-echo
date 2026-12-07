@@ -12,8 +12,8 @@ Example:
 		"log/slog"
 		"net/http"
 
-		"github.com/fiberfx/mx-echo/v7"
-		"github.com/fiberfx/mx-echo/v7/middleware"
+		"code.jonnify.com/mx-echo/v7"
+		"code.jonnify.com/mx-echo/v7/middleware"
 	)
 
 	// Handler
@@ -38,7 +38,7 @@ Example:
 		}
 	}
 
-Learn more at https://github.com/fiberfx/mx-echo
+Learn more at https://code.jonnify.com/mx-echo
 */
 package echo
 
@@ -61,9 +61,9 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"github.com/fiberfx/mx-echo/v7/internal/httprule"
-	"github.com/fiberfx/mx-echo/v7/observe"
-	"github.com/fiberfx/mx-echo/v7/outcome"
+	"code.jonnify.com/mx-echo/v7/internal/httprule"
+	"code.jonnify.com/mx-echo/v7/observe"
+	"code.jonnify.com/mx-echo/v7/outcome"
 )
 
 // Echo is the top-level framework instance.

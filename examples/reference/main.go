@@ -30,11 +30,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fiberfx/mx-echo/v7/fibervisor"
-	"github.com/fiberfx/mx-echo/v7/observe"
-	"github.com/fiberfx/mx-echo/v7/observe/stdhttp"
-	"github.com/fiberfx/mx-echo/v7/outcome"
-	"github.com/fiberfx/mx-echo/v7/server"
+	"code.jonnify.com/mx-echo/v7/fibervisor"
+	"code.jonnify.com/mx-echo/v7/observe"
+	"code.jonnify.com/mx-echo/v7/observe/stdhttp"
+	"code.jonnify.com/mx-echo/v7/outcome"
+	"code.jonnify.com/mx-echo/v7/server"
 )
 
 // The exit statuses: the one report a supervisor reads.

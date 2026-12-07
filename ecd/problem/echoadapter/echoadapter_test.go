@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7"
-	"github.com/fiberfx/mx-echo/v7/ecd/problem"
-	"github.com/fiberfx/mx-echo/v7/ecd/problem/echoadapter"
+	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/ecd/problem"
+	"code.jonnify.com/mx-echo/v7/ecd/problem/echoadapter"
 )
 
 // ecdErr is an application error with a Problem method.

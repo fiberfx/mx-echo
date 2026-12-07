@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fiberfx/mx-echo/v7/observe"
-	"github.com/fiberfx/mx-echo/v7/observe/stdhttp"
-	"github.com/fiberfx/mx-echo/v7/outcome"
-	"github.com/fiberfx/mx-echo/v7/reqid"
+	"code.jonnify.com/mx-echo/v7/observe"
+	"code.jonnify.com/mx-echo/v7/observe/stdhttp"
+	"code.jonnify.com/mx-echo/v7/outcome"
+	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
 const (

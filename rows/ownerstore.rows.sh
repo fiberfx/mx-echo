@@ -1,5 +1,5 @@
 #!/bin/sh
-# ownerstore.rows.sh: the rows of package ownerstore (module github.com/fiberfx/mx-echo/ownerstore/v7, the SQLite owner store),
+# ownerstore.rows.sh: the rows of package ownerstore (module code.jonnify.com/mx-echo/ownerstore/v7, the SQLite owner store),
 # for flow:row-container and for m5.
 #
 # In the row container it starts in /w, where the tree of the revision is unpacked, and its exit status is the result. The

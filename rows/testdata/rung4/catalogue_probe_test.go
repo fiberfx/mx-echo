@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/ecd/problem"
+	"code.jonnify.com/mx-echo/v7/ecd/problem"
 )
 
 // catalogueRow is one row of the table in pages/problems/index.md: | [`code`](link) | 400, 413 |

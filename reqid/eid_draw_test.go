@@ -5,7 +5,7 @@ package reqid_test
 import (
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/reqid"
+	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
 // The detached code draw of spec/lease.md#detached, as ecd-id v0.8.0 makes it: one 16-bit draw r; r >= 61440 is drawn

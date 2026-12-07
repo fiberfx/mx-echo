@@ -12,13 +12,13 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/fiberfx/mx-echo/v7"
-	"github.com/fiberfx/mx-echo/v7/bind"
-	"github.com/fiberfx/mx-echo/v7/fibervisor"
-	"github.com/fiberfx/mx-echo/v7/middleware"
-	"github.com/fiberfx/mx-echo/v7/observe"
-	"github.com/fiberfx/mx-echo/v7/observe/stdhttp"
-	"github.com/fiberfx/mx-echo/v7/server"
+	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/bind"
+	"code.jonnify.com/mx-echo/v7/fibervisor"
+	"code.jonnify.com/mx-echo/v7/middleware"
+	"code.jonnify.com/mx-echo/v7/observe"
+	"code.jonnify.com/mx-echo/v7/observe/stdhttp"
+	"code.jonnify.com/mx-echo/v7/server"
 )
 
 // The Go blocks of README.md, each body verbatim, so that go vet and go test compile them. The examples have no

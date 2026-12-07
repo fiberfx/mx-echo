@@ -1,7 +1,7 @@
 #!/bin/sh
 # ecd-layout.sh: the rows A12-01 to A12-05 of story mx-echo.12, the layout of ecd/: one table of import paths
-# (ecd/paths.tsv), root packages at github.com/fiberfx/mx-echo/v7/ecd/<pkg>, adapters as nested modules at
-# github.com/fiberfx/mx-echo/ecd/<folder>/v7, and the MIT header. Run it from anywhere:
+# (ecd/paths.tsv), root packages at code.jonnify.com/mx-echo/v7/ecd/<pkg>, adapters as nested modules at
+# code.jonnify.com/mx-echo/ecd/<folder>/v7, and the MIT header. Run it from anywhere:
 #   sh rows/ecd-layout.sh                          the tree as committed (git archive HEAD of the tree this file lives in)
 #   ECD_LAYOUT_SRC=worktree sh rows/ecd-layout.sh  the working tree, uncommitted and untracked files included
 #   MX_ECHO_TREE=/w sh /w/rows/ecd-layout.sh       a row container: the folder as unpacked (source dir when it has no git)
@@ -51,7 +51,7 @@ trap 'exit 1' HUP INT TERM
 export GOWORK=off GOPROXY=${GOPROXY:-off} GOSUMDB=off GOTOOLCHAIN=local GOFLAGS= COPYFILE_DISABLE=1
 for t in go tar awk sed; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
 case $SRC in head | worktree) command -v git >/dev/null 2>&1 || { echo "STOP: no git on PATH for ECD_LAYOUT_SRC=$SRC"; exit 2; } ;; dir) ;; *) echo "STOP: ECD_LAYOUT_SRC is head, worktree or dir, not $SRC"; exit 2 ;; esac
-ROOT=github.com/fiberfx/mx-echo/v7
+ROOT=code.jonnify.com/mx-echo/v7
 MP=echo.jonnify.com/ecd/
 FAMILIES="github.com/jackc/pgx github.com/valkey-io/valkey-go go.opentelemetry.io/otel github.com/prometheus/client_golang github.com/modelcontextprotocol/go-sdk"
 MIT='// SPDX-License-Identifier: MIT'
@@ -122,8 +122,8 @@ checktable() {
 		} else {
 			nnest++; mods[mod] = 1
 			x = mod
-			if (x !~ /^github\.com\/fiberfx\/mx-echo\/ecd\/.+\/v7$/) { bad(m ": nested module " mod " is not github.com/fiberfx/mx-echo/ecd/<folder>/v7"); next }
-			sub(/^github\.com\/fiberfx\/mx-echo\//, "", x); sub(/\/v7$/, "", x)
+			if (x !~ /^code\.jonnify\.com\/mx-echo\/ecd\/.+\/v7$/) { bad(m ": nested module " mod " is not code.jonnify.com/mx-echo/ecd/<folder>/v7"); next }
+			sub(/^code\.jonnify\.com\/mx-echo\//, "", x); sub(/\/v7$/, "", x)
 			if (p == mod) want = x
 			else if (index(p, mod "/") == 1) want = x substr(p, length(mod) + 1)
 			else { bad(m ": nested path " p " is not its module " mod " or a package of it"); next }
@@ -350,7 +350,7 @@ V=$S/c03
 dup "$B" "$V"
 nested "$V" "$F"
 mkdir -p "$V/ecd/audit"
-printf '%s\n%s\n\n// Package audit is the scratch root package of row A12-03: it imports the scratch nested module.\npackage audit\n\nimport _ "github.com/fiberfx/mx-echo/%s/v7"\n' "$MIT" "$COPYRIGHT" "$F" >"$V/ecd/audit/audit.go"
+printf '%s\n%s\n\n// Package audit is the scratch root package of row A12-03: it imports the scratch nested module.\npackage audit\n\nimport _ "code.jonnify.com/mx-echo/%s/v7"\n' "$MIT" "$COPYRIGHT" "$F" >"$V/ecd/audit/audit.go"
 modsums "$V" >"$S/a03.before"
 rootimports "$V" >"$S/a03.bad"
 b3=$?
@@ -361,7 +361,7 @@ cmp -s "$S/a03.before" "$S/a03.after" && same=1
 echo "    go.mod and go.sum files before and after: $([ $same = 1 ] && echo identical || echo CHANGED) ($(wc -l <"$S/a03.before" | tr -d ' ') files)"
 ok=1
 [ $t3 = 0 ] && [ $b3 = 1 ] && [ $same = 1 ] &&
-	grep -qF "$ROOT/ecd/audit imports github.com/fiberfx/mx-echo/$F/v7" "$S/a03.bad" && ok=0
+	grep -qF "$ROOT/ecd/audit imports code.jonnify.com/mx-echo/$F/v7" "$S/a03.bad" && ok=0
 row "$(verdict $ok)" A12-03 "rootimports passes on the tree (rc $t3) and fails on a copy where root package ecd/audit imports the nested $F module, naming both (rc $b3); no go.mod changed" "$s"
 
 # ---- A12-04: the licence header --------------------------------------------------------------------------------------
@@ -459,8 +459,8 @@ dup "$B" "$P"
 nested "$P" "$F"
 mkdir -p "$P/_pgx" && printf 'module github.com/jackc/pgx/v5\n\ngo 1.27.4\n' >"$P/_pgx/go.mod"
 printf '\nrequire github.com/jackc/pgx/v5 v5.10.0\n' >>"$P/$F/go.mod"
-printf '\nrequire github.com/fiberfx/mx-echo/%s/v7 v%s\n\nreplace github.com/fiberfx/mx-echo/%s/v7 => ./%s\n\nreplace github.com/jackc/pgx/v5 v5.10.0 => ./_pgx\n' "$F" "$ver" "$F" "$F" >>"$P/go.mod"
-printf '%s\n%s\n\npackage echo_test\n\nimport _ "github.com/fiberfx/mx-echo/%s/v7"\n' "$MIT" "$COPYRIGHT" "$F" >"$P/plant_nested_test.go"
+printf '\nrequire code.jonnify.com/mx-echo/%s/v7 v%s\n\nreplace code.jonnify.com/mx-echo/%s/v7 => ./%s\n\nreplace github.com/jackc/pgx/v5 v5.10.0 => ./_pgx\n' "$F" "$ver" "$F" "$F" >>"$P/go.mod"
+printf '%s\n%s\n\npackage echo_test\n\nimport _ "code.jonnify.com/mx-echo/%s/v7"\n' "$MIT" "$COPYRIGHT" "$F" >"$P/plant_nested_test.go"
 GOFLAGS=-mod=mod graphfam "$P" >"$S/a05p.out"
 prc=$?
 show "$S/a05p.out" 5

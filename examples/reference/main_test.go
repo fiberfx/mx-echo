@@ -23,11 +23,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fiberfx/mx-echo/v7/fibervisor"
-	"github.com/fiberfx/mx-echo/v7/observe"
-	"github.com/fiberfx/mx-echo/v7/observe/stdhttp"
-	"github.com/fiberfx/mx-echo/v7/reqid"
-	"github.com/fiberfx/mx-echo/v7/server"
+	"code.jonnify.com/mx-echo/v7/fibervisor"
+	"code.jonnify.com/mx-echo/v7/observe"
+	"code.jonnify.com/mx-echo/v7/observe/stdhttp"
+	"code.jonnify.com/mx-echo/v7/reqid"
+	"code.jonnify.com/mx-echo/v7/server"
 )
 
 const (

@@ -8,7 +8,7 @@ import (
 	"net/textproto"
 	"strings"
 
-	"github.com/fiberfx/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7"
 )
 
 const (

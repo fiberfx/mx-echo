@@ -26,7 +26,7 @@
 #                                                plant A13-02p: NewError without d.Detail = detail
 #   A13-03  violating  TestNewErrorRefusals: operation_in_progress, no_such_code, 257 bytes, invalid UTF-8 -> *ConfigError
 #   A13-04  good       go list -deps ./ecd/problem names only the standard library
-#                                                plant A13-04p: a file importing github.com/fiberfx/mx-echo/v7
+#                                                plant A13-04p: a file importing code.jonnify.com/mx-echo/v7
 #   A14-01  good       the six codes through the adapter equal M's json (probe adapter_probe_test.go), and TestApplicationCodes
 #                                                plant A14-01p: the adapter without its Cache-Control line
 #   A14-02  good       TestMXProblemUnchanged: mx-echo's problems byte for byte as ProblemDetailsHTTPErrorHandler(false)
@@ -204,7 +204,7 @@ row "$(verdict $rc)" A13-03 "NewError refuses operation_in_progress, no_such_cod
 # stdonly DIR: go list -deps of ecd/problem in DIR names no package outside the standard library but itself
 stdonly() {
 	(cd "$1" && go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' $PROB) >"$S/deps" 2>&1 || { show "$S/deps" 5; return 2; }
-	grep -v -x -e '' -e 'github.com/fiberfx/mx-echo/v7/ecd/problem' "$S/deps" >"$S/deps.bad"
+	grep -v -x -e '' -e 'code.jonnify.com/mx-echo/v7/ecd/problem' "$S/deps" >"$S/deps.bad"
 	echo "    packages outside the standard library: $(tr '\n' ' ' <"$S/deps.bad")($(grep -c . "$S/deps.bad"))"
 	[ ! -s "$S/deps.bad" ]
 }
@@ -214,12 +214,12 @@ row "$(verdict $?)" A13-04 "go list -deps ./ecd/problem names only the standard 
 s=$(date +%s)
 c=$S/c1304
 copy "$c"
-printf '// SPDX-License-Identifier: MIT\n\npackage problem\n\nimport _ "github.com/fiberfx/mx-echo/v7"\n' >"$c/ecd/problem/zz_plant_root.go"
+printf '// SPDX-License-Identifier: MIT\n\npackage problem\n\nimport _ "code.jonnify.com/mx-echo/v7"\n' >"$c/ecd/problem/zz_plant_root.go"
 stdonly "$c"
 prc=$?
 ok=0
-[ $prc = 1 ] && grep -qx 'github.com/fiberfx/mx-echo/v7' "$S/deps.bad" && ok=1
-row "$(plant $ok)" A13-04p "a file importing github.com/fiberfx/mx-echo/v7: A13-04 fails naming it (rc $prc)" "$s"
+[ $prc = 1 ] && grep -qx 'code.jonnify.com/mx-echo/v7' "$S/deps.bad" && ok=1
+row "$(plant $ok)" A13-04p "a file importing code.jonnify.com/mx-echo/v7: A13-04 fails naming it (rc $prc)" "$s"
 
 # ---- mx-echo.14: ecd/problem/echoadapter -----------------------------------------------------------------------------
 s=$(date +%s)
@@ -445,7 +445,7 @@ show "$S/r93v" 10
 show "$S/r93t" 20
 (cd "$WT" && go list -f '{{join .Imports "\n"}}' $ADPT) >"$S/r93i" 2>&1
 irc=$?
-odd=$(grep '\.' "$S/r93i" | grep -v -x -e 'github.com/fiberfx/mx-echo/v7' -e 'github.com/fiberfx/mx-echo/v7/ecd/problem' | tr '\n' ' ')
+odd=$(grep '\.' "$S/r93i" | grep -v -x -e 'code.jonnify.com/mx-echo/v7' -e 'code.jonnify.com/mx-echo/v7/ecd/problem' | tr '\n' ' ')
 (cd "$WT" && go mod tidy -diff) >"$S/r93d" 2>&1
 drc=$?
 [ $drc = 0 ] || show "$S/r93d" 10

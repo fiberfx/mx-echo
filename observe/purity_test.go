@@ -14,10 +14,10 @@ import (
 
 // allowed is every import a non-test file of this pure package may hold.
 var allowed = map[string]bool{
-	"strconv":                               true,
-	"unicode/utf8":                          true,
-	"github.com/fiberfx/mx-echo/v7/reqid":   true,
-	"github.com/fiberfx/mx-echo/v7/outcome": true,
+	"strconv":                             true,
+	"unicode/utf8":                        true,
+	"code.jonnify.com/mx-echo/v7/reqid":   true,
+	"code.jonnify.com/mx-echo/v7/outcome": true,
 }
 
 func checkImports(filename string, src any) error {

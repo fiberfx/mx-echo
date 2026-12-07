@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Changed, breaking: the module path is `code.jonnify.com/mx-echo/v7`, and `ownerstore`'s is `code.jonnify.com/mx-echo/ownerstore/v7`; an importer replaces `github.com/fiberfx/mx-echo/` with `code.jonnify.com/mx-echo/` in its import paths. Every import, row script, test vector and document follows. The old `github.com/fiberfx/mx-echo` path stays at v7.0.2; no package's API or behaviour changes.
+
 ## MX Echo v7.0.2 — 2026-11-24
 
 - Added: `rows/mx-echo.rows.sh` row `mutant-old-draw`: a copy whose detached draw is the one before v7.0.1 turns `TestDetachedDrawLastAccepted` red; row `store-name`: the Ecd store contract is named so outside this file, and a planted line turns the scan red.

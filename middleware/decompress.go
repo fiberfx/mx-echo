@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fiberfx/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7"
 )
 
 // DecompressConfig defines the config for Decompress middleware.

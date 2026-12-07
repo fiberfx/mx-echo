@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/fiberfx/mx-echo/v7"
-	"github.com/fiberfx/mx-echo/v7/internal/httprule"
+	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/internal/httprule"
 )
 
 // AddTrailingSlashConfig is the middleware config for adding trailing slash to the request.

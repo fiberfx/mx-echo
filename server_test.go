@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fiberfx/mx-echo/v7/server"
+	"code.jonnify.com/mx-echo/v7/server"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/http2"
@@ -538,7 +538,7 @@ func TestStartConfig_WithHideBanner(t *testing.T) {
 			}
 			assert.NoError(t, <-errCh)
 
-			contains := strings.Contains(buf.String(), "MX Echo (v"+Version+"). High performance, minimalist Go web framework https://github.com/fiberfx/mx-echo")
+			contains := strings.Contains(buf.String(), "MX Echo (v"+Version+"). High performance, minimalist Go web framework https://code.jonnify.com/mx-echo")
 			if tc.hideBanner {
 				assert.False(t, contains)
 			} else {

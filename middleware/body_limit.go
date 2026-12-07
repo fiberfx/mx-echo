@@ -7,7 +7,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/fiberfx/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7"
 )
 
 // BodyLimitConfig defines the config for BodyLimitWithConfig middleware.

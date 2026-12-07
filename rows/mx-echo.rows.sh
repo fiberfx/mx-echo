@@ -1,5 +1,5 @@
 #!/bin/sh
-# mx-echo.rows.sh: the rows of MX Echo (github.com/fiberfx/mx-echo/v7, Go 1.27.4), for flow:row-container and for m5.
+# mx-echo.rows.sh: the rows of MX Echo (code.jonnify.com/mx-echo/v7, Go 1.27.4), for flow:row-container and for m5.
 #
 # In the row container it starts in /w, where the tree of the revision is unpacked, and its exit status is the result. The
 # container is offline: the Go toolchain comes with the image (mx-trafikist-toolchain:go1.27.4-rust1.100.0-r2; ecd-fiberfx-worker
@@ -231,7 +231,7 @@ if want module-path; then
 	[ -z "$tree_hits" ] || printf '%s\n' "$tree_hits" | head
 	rm -rf "$T/mp"
 	copytree "$T/mp"
-	replace_first "$T/mp/ownerstore/store.go" 'fiberfx/mx-echo/v7/reqid' "${prev}/reqid"
+	replace_first "$T/mp/ownerstore/store.go" 'code.jonnify.com/mx-echo/v7/reqid' "github.com/${prev}/reqid"
 	bad_hits=$(modscan "$T/mp")
 	echo "module-path: a copy with one import put back to the previous path: $(printf '%s' "$bad_hits" | grep -c .) lines (red)"
 	[ -z "$bad_hits" ] || printf '%s\n' "$bad_hits" | head -3

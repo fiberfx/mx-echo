@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/reqid"
+	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
 var _ encoding.TextUnmarshaler = (*reqid.Correlation)(nil)

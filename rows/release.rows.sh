@@ -10,7 +10,7 @@
 #
 # Rows, each "ROW PASS|FAIL|CNM name (seconds)", a short reason below it on FAIL or CNM:
 #   trial-fetch  a scratch consumer requires every module served under OUTDIR whose list holds vN and whose path starts
-#                with github.com/fiberfx/mx-echo, imports one package of each, and `go mod download` of each and
+#                with code.jonnify.com/mx-echo, imports one package of each, and `go mod download` of each and
 #                `go build ./...` succeed, with nothing but OUTDIR as the module source
 #   path-scheme  `go mod download -json` of each such module at vN succeeds; each Path@Version and Sum is printed. The
 #                refusal of a module path that does not fit its version is Go's own; no check of paths is made here
@@ -18,7 +18,7 @@
 #                vN at SHA: a line that starts with "- `<module path>`:"
 #   tag-h1       with the tag vN present, the Sum of each module fetched direct equals the trial's; without it CNM
 #                (it runs after the Operator's go). With a tag it is unexercised so far: nothing here may create one.
-# Env TRIAL_ROOT_PKG: the package the consumer imports from the root module (default github.com/fiberfx/mx-echo/v7/reqid).
+# Env TRIAL_ROOT_PKG: the package the consumer imports from the root module (default code.jonnify.com/mx-echo/v7/reqid).
 #
 # The trial environment of every Go call: GOPROXY=file://OUTDIR with no ",direct", GOSUMDB=off, GOFLAGS=-mod=mod,
 # GOWORK=off, GOTOOLCHAIN=local, GOPRIVATE, GONOPROXY and GONOSUMDB empty (GOPRIVATE would imply GONOPROXY and bypass the
@@ -34,8 +34,8 @@ printf '%s\n' "$n" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "release.rows
 sha=$(git rev-parse -q --verify "$sha_in^{commit}") || { echo "release.rows: $sha_in is not a commit here" >&2; exit 2; }
 out=$(cd "$out" && pwd)
 v=v$n
-rootmod=github.com/fiberfx/mx-echo/v7
-fibermods=github.com/fiberfx/mx-echo
+rootmod=code.jonnify.com/mx-echo/v7
+fibermods=code.jonnify.com/mx-echo
 ROWS=${ROWS:-"trial-fetch path-scheme changelog tag-h1"}
 
 tmp=$(mktemp -d) || exit 1

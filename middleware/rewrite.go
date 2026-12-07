@@ -8,7 +8,7 @@ import (
 	"maps"
 	"regexp"
 
-	"github.com/fiberfx/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7"
 )
 
 // RewriteConfig defines the config for Rewrite middleware.

@@ -5,9 +5,9 @@
 package echo_test
 
 import (
+	"code.jonnify.com/mx-echo/v7"
 	"encoding/json"
 	"fmt"
-	"github.com/fiberfx/mx-echo/v7"
 	"net/http"
 	"net/http/httptest"
 )

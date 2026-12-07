@@ -10,7 +10,7 @@ The vendored conformance vectors of the Ecd store contract follow jonnify 6c9a32
 
 ## v7.0.0
 
-The module path is `github.com/fiberfx/mx-echo/v7`: an importer replaces `/v6/` with `/v7/` in its import paths.
+The module path is `code.jonnify.com/mx-echo/v7`: an importer replaces `/v6/` with `/v7/` in its import paths.
 
 [ownerstore](ownerstore/) keeps a service's state in one SQLite file under Ecd ID keys, with the four outcomes of a write, a changefeed and durability classes D1 and D2. Package `mxdb`, the Go client of the mxdb sidecar, is removed from the module.
 

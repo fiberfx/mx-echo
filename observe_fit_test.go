@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7"
-	"github.com/fiberfx/mx-echo/v7/observe"
-	"github.com/fiberfx/mx-echo/v7/outcome"
-	"github.com/fiberfx/mx-echo/v7/reqid"
+	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/observe"
+	"code.jonnify.com/mx-echo/v7/outcome"
+	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
 // This file is the fit test of the observed request (gate G10b). It drives the router shape of the Fibervisor

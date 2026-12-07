@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7/echotest"
+	"code.jonnify.com/mx-echo/v7/echotest"
 	"github.com/stretchr/testify/assert"
 )
 

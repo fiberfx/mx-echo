@@ -15,7 +15,7 @@
 # Exit: 0 all equal (last line `lockstep: ok VERSION`), 1 a difference (`lockstep: FAIL`), 2 usage or read error.
 # The gate only reads; it writes nothing in ROOT or DIR.
 
-rootmod=github.com/fiberfx/mx-echo/v7
+rootmod=code.jonnify.com/mx-echo/v7
 shell=
 root=
 while [ $# -gt 0 ]; do

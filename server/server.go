@@ -23,7 +23,7 @@ import (
 var ErrInvalidCertOrKeyType = errors.New("invalid cert or key type, must be string or []byte")
 
 const (
-	banner = "MX Echo (v%s). High performance, minimalist Go web framework https://github.com/fiberfx/mx-echo"
+	banner = "MX Echo (v%s). High performance, minimalist Go web framework https://code.jonnify.com/mx-echo"
 )
 
 // StartConfig configures an HTTP or HTTPS server for an http.Handler.

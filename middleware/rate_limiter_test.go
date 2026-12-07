@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fiberfx/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7"
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/time/rate"
 )

@@ -1,9 +1,9 @@
-module github.com/fiberfx/mx-echo/ownerstore/v7
+module code.jonnify.com/mx-echo/ownerstore/v7
 
 go 1.27.4
 
 require (
-	github.com/fiberfx/mx-echo/v7 v7.0.2
+	code.jonnify.com/mx-echo/v7 v7.0.2
 	golang.org/x/sys v0.47.0
 	modernc.org/sqlite v1.37.0
 )
@@ -20,4 +20,4 @@ require (
 	modernc.org/memory v1.9.1 // indirect
 )
 
-replace github.com/fiberfx/mx-echo/v7 => ../
+replace code.jonnify.com/mx-echo/v7 => ../

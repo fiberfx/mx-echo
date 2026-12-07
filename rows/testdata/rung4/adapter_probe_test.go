@@ -22,9 +22,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fiberfx/mx-echo/v7"
-	"github.com/fiberfx/mx-echo/v7/ecd/problem"
-	"github.com/fiberfx/mx-echo/v7/ecd/problem/echoadapter"
+	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/ecd/problem"
+	"code.jonnify.com/mx-echo/v7/ecd/problem/echoadapter"
 )
 
 // memberOrder returns the names of the top-level members of a JSON object, in the order written.

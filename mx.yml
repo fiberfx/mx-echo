@@ -26,7 +26,7 @@
 # no step of its workflow, or names a folder that holds no go.mod. A module folder is a folder that holds a go.mod, found
 # by find, relative to the root (`.` is the root); a path with a component .git, vendor, testdata, or one that starts with
 # _ or ".", is not one (Go's ./... skips it; a go.mod there is a fixture). Today there are two: the root, whose
-# jobs are the unsuffixed ones below, and ownerstore (github.com/fiberfx/mx-echo/ownerstore/v7), whose jobs are the
+# jobs are the unsuffixed ones below, and ownerstore (code.jonnify.com/mx-echo/ownerstore/v7), whose jobs are the
 # suffixed ones. A job has no working directory, so a nested module's jobs name the folder with `go -C`; golangci-lint
 # has no -C flag, so its job changes the directory itself. For F (the suffix is F with / written as -):
 #   lint-F:  argv: [sh, -c, "cd F && exec golangci-lint run ./..."]    step {id: lint-F, job: lint-F} of workflow check
