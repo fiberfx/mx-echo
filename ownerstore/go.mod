@@ -3,7 +3,7 @@ module code.jonnify.com/mx-echo/ownerstore/v7
 go 1.27.4
 
 require (
-	code.jonnify.com/mx-echo/v7 v7.0.2
+	code.jonnify.com/mx-echo/v7 v7.0.3-0.20261207023544-e40174fbc549
 	golang.org/x/sys v0.47.0
 	modernc.org/sqlite v1.37.0
 )
