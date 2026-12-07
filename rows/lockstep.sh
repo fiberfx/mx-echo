@@ -8,7 +8,9 @@
 #
 # Sources, one line each (a leading v is ignored when comparing, the value is printed as found):
 #   version.go   the Version constant of ROOT
-#   go.mod       every go.mod below ROOT (not ROOT/go.mod) that requires the root module: the version it requires
+#   go.mod       every go.mod below ROOT (not ROOT/go.mod) that requires the root module: the version it requires; a
+#                pseudo-version built above the release (vX.Y.(Z+1)-0.<14 digits>-<12 hex> above X.Y.Z), the commit after
+#                the release that the registry publishes, agrees too; any other version differs
 #   shell        DIR/tools/mx-echo.pin, and every `<!-- mx-echo-label: vX.Y.Z -->` line in DIR/public/content/**/*.md
 #                (the label form is this rung's decision; rung 4 adopts or corrects it). Without the pin file the
 #                shell is "not checked", never "agrees".
@@ -41,6 +43,13 @@ fi
 
 fails=0
 shell_gates=0
+
+# pseudo_base V: the release X.Y.Z that the pseudo-version V (no leading v) builds on, X.Y.(Z+1)-0.<time>-<hash>;
+# nothing (exit 1) when V has another form.
+pseudo_base() {
+	printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[1-9][0-9]*-0\.[0-9]{14}-[0-9a-f]{12}$' || return 1
+	printf '%s\n' "$1" | awk -F'[.-]' '{ printf "%d.%d.%d\n", $1, $2, $3 - 1 }'
+}
 
 # mismatch FILE VALUE: one difference against version.go.
 mismatch() {
@@ -85,7 +94,9 @@ while IFS= read -r f; do
 		continue
 	fi
 	printf '%s: %s\n' "$name" "$got"
-	[ "${got#v}" = "$want" ] || mismatch "$name" "$got"
+	if [ "${got#v}" != "$want" ] && [ "$(pseudo_base "${got#v}")" != "$want" ]; then
+		mismatch "$name" "$got"
+	fi
 done <<EOT
 $nested
 EOT
