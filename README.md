@@ -227,4 +227,4 @@ The [changelog](CHANGELOG.md) records every release and retains the upstream his
 
 ## Origins and license
 
-MX Echo builds on the work of Vishal Rana, Nitin Rana, Martti T., Roland Lammel, Pablo Andres Fuente and the [LabStack Echo contributors](https://github.com/labstack/echo/graphs/contributors). It is released under the MIT terms in [LICENSE](LICENSE).
+MX Echo builds on the work of Vishal Rana, Nitin Rana, Martti T., Roland Lammel, Pablo Andres Fuente and the [LabStack Echo contributors](https://github.com/labstack/echo/graphs/contributors). It is released under the MIT terms in [LICENSE](LICENSE), Copyright (c) 2026 Jonnify; [NOTICE.txt](NOTICE.txt) credits Echo v5 by LabStack and keeps LabStack's notice for the portions derived from it.
