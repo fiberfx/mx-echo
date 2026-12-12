@@ -19,7 +19,7 @@
 #   R1-06  violating  the same copy with the module path .../v7/ownerstore: Go refuses v7.1.0 (Go's own message)
 #   R1-07  good       after the tags only: CNM in this rung (h1 parity with Go's own zipper needs the tags)
 #   R1-08  violating  the changelog row passes on an entry with a line per changed module, and fails naming the module
-#                     when the 7.1.0 entry omits ownerstore                plant R1-08p: the row checks only the heading
+#                     when it omits ownerstore or ratemem                 plant R1-08p: the row checks only the heading
 # The last line is "rows N bad B cnm C" (N lines, B = FAIL + SURVIVED, C = CNM); exit 1 when B > 0.
 # Env MX_ECHO_SHELL: the shell app for R1-01 (default /Users/jonny/dev/ecd/mercury/apps/mx-echo-shell; read only).
 set -u
@@ -118,19 +118,24 @@ fi
 
 # ---- mx-echo.2: the file-proxy trial and the release rows -------------------------------------------------------------
 # candidate DIR MODPATH CHANGELOG-MODULES...: a scratch repo of the tree (tag v7.0.2), then the release candidate commit:
-# version.go's Version and ownerstore/go.mod's require of the root read N together (the lockstep gate agrees), the
+# version.go's Version and both nested modules' requirements read N together (the lockstep gate agrees), the
 # tree's own ownerstore/go.mod declares MODPATH (go.sum is the tree's own), and CHANGELOG.md opens the N entry with a line
 # for each CHANGELOG-MODULE. Since rung 2 ownerstore has its own go.mod and go.sum, and the root's go.sum holds no sqlite.
 candidate() {
 	d=$1 mp=$2; shift 2
 	copy "$d" && (cd "$d" && git init -q && gitc add -A && gitc commit -qm base && git tag v7.0.2) || return 1
 	[ -f "$d/ownerstore/go.mod" ] && [ -f "$d/ownerstore/go.sum" ] || { echo "    the tree has no ownerstore/go.mod and go.sum"; return 1; }
-	sed -e "s|^module .*|module $mp|" -e "s|^\([[:space:]]*\)$root v[^[:space:]]*|\1$root v$N|" \
-		-e "s|^require $root v[^[:space:]]*|require $root v$N|" "$d/ownerstore/go.mod" >"$S/gm" && mv "$S/gm" "$d/ownerstore/go.mod"
-	sed "s|^\([[:space:]]*Version[[:space:]]*=[[:space:]]*\)\"[^\"]*\"|\1\"$N\"|" "$d/version.go" >"$S/vg" && mv "$S/vg" "$d/version.go"
-	grep -qx "module $mp" "$d/ownerstore/go.mod" && grep -Eq "(^|[[:space:]])$root v$N\$" "$d/ownerstore/go.mod" &&
-		grep -q "Version = \"$N\"" "$d/version.go" || { echo "    the candidate's go.mod or version.go does not read $N"; return 1; }
-	sh "$R/lockstep.sh" "$d" | sed -n '$s/^/    candidate: /p'
+	sed "s|^module .*|module $mp|" "$d/ownerstore/go.mod" >"$S/gm" && mv "$S/gm" "$d/ownerstore/go.mod" || return 1
+	grep -Fxq "module $mp" "$d/ownerstore/go.mod" || return 1
+	for gm in ownerstore/go.mod middleware/ratemem/go.mod; do
+		sed -e "s|^\([[:space:]]*\)$root v[^[:space:]]*|\1$root v$N|" \
+			-e "s|^require $root v[^[:space:]]*|require $root v$N|" "$d/$gm" >"$S/gm" && mv "$S/gm" "$d/$gm" || return 1
+	done
+	sed "s|^\([[:space:]]*Version[[:space:]]*=[[:space:]]*\)\"[^\"]*\"|\1\"$N\"|" "$d/version.go" >"$S/vg" && mv "$S/vg" "$d/version.go" || return 1
+	sh "$R/lockstep.sh" "$d" >"$S/lock" 2>&1 &&
+		grep -Fxq "ownerstore/go.mod: v$N" "$S/lock" && grep -Fxq "middleware/ratemem/go.mod: v$N" "$S/lock" &&
+		grep -Fxq "lockstep: ok $N" "$S/lock" || { show "$S/lock"; return 1; }
+	sed -n '$s/^/    candidate: /p' "$S/lock"
 	{
 		echo "# Changelog"; echo; echo "## MX Echo v$N — 2026-12-03"; echo
 		for m in "$@"; do echo "- \`$m\`: Changed: the rung 1 fixture."; done
@@ -140,10 +145,11 @@ candidate() {
 }
 root=code.jonnify.com/mx-echo/v7
 own=code.jonnify.com/mx-echo/ownerstore/v7
+mem=code.jonnify.com/mx-echo/middleware/ratemem/v7
 
 s=$(date +%s)
 ok=1
-if candidate "$S/c5" "$own" "$root" "$own"; then
+if candidate "$S/c5" "$own" "$root" "$own" "$mem"; then
 	sha5=$(git -C "$S/c5" rev-parse HEAD)
 	(cd "$S/c5" && sh "$R/trial-proxy.sh" "$sha5" "$N" "$S/out5") >"$S/r05t" 2>&1; trc=$?
 	show "$S/r05t"
@@ -163,7 +169,7 @@ grep -q "ROW PASS trial-fetch" "$S/r05p"; row "$(plant $?)" R1-05p "a tree witho
 
 s=$(date +%s)
 ok=1
-if candidate "$S/c6" "$root/ownerstore" "$root" "$root/ownerstore"; then
+if candidate "$S/c6" "$root/ownerstore" "$root" "$root/ownerstore" "$mem"; then
 	sha6=$(git -C "$S/c6" rev-parse HEAD)
 	(cd "$S/c6" && sh "$R/trial-proxy.sh" "$sha6" "$N" "$S/out6") >"$S/r06t" 2>&1; trc=$?
 	(cd "$S/c6" && ROWS=path-scheme sh "$R/release.rows.sh" "$S/out6" "$sha6" "$N" v7.0.2) >"$S/r06" 2>&1; rrc=$?
@@ -178,16 +184,21 @@ show "$S/r07"
 if grep -q "^ROW CNM tag-h1" "$S/r07"; then v7=CNM; else v7=FAIL; fi
 row $v7 R1-07 "tag-h1: no tag v$N; the Sum from GOPROXY=direct is compared after the Operator's go" "$s"
 
-# r08 SCRIPT: the changelog row passes on c5 and fails on c8 naming ownerstore/v7
+# r08 SCRIPT: the changelog row passes on c5 and names only the omitted module in each bad entry.
 r08() {
 	(cd "$S/c5" && ROWS=changelog sh "$1" "$S/out5" "$sha5" "$N" v7.0.2) >"$S/r08a" 2>&1; ra=$?
 	(cd "$S/c8" && ROWS=changelog sh "$1" "$S/out5" "$sha8" "$N" v7.0.2) >"$S/r08b" 2>&1; rb=$?
-	echo "    entry with both lines (rc $ra): $(grep '^ROW' "$S/r08a")"
+	(cd "$S/c8mem" && ROWS=changelog sh "$1" "$S/out5" "$sha8mem" "$N" v7.0.2) >"$S/r08c" 2>&1; rc=$?
+	echo "    entry with all three lines (rc $ra):"; show "$S/r08a"
 	echo "    entry without ownerstore (rc $rb):"; show "$S/r08b"
-	[ $ra = 0 ] && [ $rb = 1 ] && has "$S/r08b" "ROW FAIL changelog" "$own"
+	echo "    entry without ratemem (rc $rc):"; show "$S/r08c"
+	[ $ra = 0 ] && has "$S/r08a" "ROW PASS changelog" "$own" "$mem" &&
+		[ $rb = 1 ] && has "$S/r08b" "ROW FAIL changelog" "$own" && ! grep -Fq "$mem" "$S/r08b" &&
+		[ $rc = 1 ] && has "$S/r08c" "ROW FAIL changelog" "$mem" && ! grep -Fq "$own" "$S/r08c"
 }
 s=$(date +%s)
-candidate "$S/c8" "$own" "$root" && sha8=$(git -C "$S/c8" rev-parse HEAD)
+candidate "$S/c8" "$own" "$root" "$mem" && sha8=$(git -C "$S/c8" rev-parse HEAD) || exit 1
+candidate "$S/c8mem" "$own" "$root" "$own" && sha8mem=$(git -C "$S/c8mem" rev-parse HEAD) || exit 1
 r08 "$R/release.rows.sh"; row "$(verdict $?)" R1-08 "a 7.1.0 entry that omits a changed module fails the changelog row naming it" "$s"
 s=$(date +%s)
 sed '/# plant:R1-08p/d' "$R/release.rows.sh" >"$S/release.R1-08p.sh"
