@@ -14,8 +14,8 @@ import (
 	"code.jonnify.com/mx-echo/v7/route/pattern"
 )
 
-// RouteInfo describes a route and its parameter names in capture order.
-type RouteInfo struct {
+// Info describes a route and its parameter names in capture order.
+type Info struct {
 	Name       string
 	Method     string
 	Path       string
@@ -23,8 +23,8 @@ type RouteInfo struct {
 }
 
 // Clone returns a copy with its own parameter names slice.
-func (r RouteInfo) Clone() RouteInfo {
-	return RouteInfo{
+func (r Info) Clone() Info {
+	return Info{
 		Name:       r.Name,
 		Method:     r.Method,
 		Path:       r.Path,
@@ -34,7 +34,7 @@ func (r RouteInfo) Clone() RouteInfo {
 
 // Reverse substitutes values into the path in capture order, without URL escaping.
 // Missing values leave their placeholders in the path. Extra values are ignored.
-func (r RouteInfo) Reverse(pathValues ...any) string {
+func (r Info) Reverse(pathValues ...any) string {
 	uri := new(bytes.Buffer)
 	nextValue := 0
 	pattern.Walk(r.Path, func(part pattern.Part) {
@@ -63,7 +63,7 @@ func (r RouteInfo) Reverse(pathValues ...any) string {
 }
 
 // Routes is an ordered collection of route descriptions.
-type Routes []RouteInfo
+type Routes []Info
 
 // Clone copies each route and its parameter names.
 func (r Routes) Clone() Routes {
@@ -74,7 +74,7 @@ func (r Routes) Clone() Routes {
 	return result
 }
 
-// Reverse calls [RouteInfo.Reverse] on the first route with the given name.
+// Reverse calls [Info.Reverse] on the first route with the given name.
 func (r Routes) Reverse(routeName string, pathValues ...any) (string, error) {
 	for _, rr := range r {
 		if rr.Name == routeName {
@@ -85,9 +85,9 @@ func (r Routes) Reverse(routeName string, pathValues ...any) (string, error) {
 }
 
 // FindByMethodPath returns the first route matching both method and path.
-func (r Routes) FindByMethodPath(method string, path string) (RouteInfo, error) {
+func (r Routes) FindByMethodPath(method string, path string) (Info, error) {
 	if r == nil {
-		return RouteInfo{}, errors.New("route not found by method and path")
+		return Info{}, errors.New("route not found by method and path")
 	}
 
 	for _, rr := range r {
@@ -95,7 +95,7 @@ func (r Routes) FindByMethodPath(method string, path string) (RouteInfo, error) 
 			return rr, nil
 		}
 	}
-	return RouteInfo{}, errors.New("route not found by method and path")
+	return Info{}, errors.New("route not found by method and path")
 }
 
 // FilterByMethod returns the routes with the given method in their original order.

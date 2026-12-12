@@ -18,7 +18,11 @@ go get code.jonnify.com/mx-echo/v7@v7.0.3-0.20261207023544-e40174fbc549
 
 Add the imports from the HTTP example below, then run `go mod tidy` in your application.
 
-**Optional SQLite storage.** Import `code.jonnify.com/mx-echo/ownerstore/v7` from its own module. To try it from source, [add the store to your workspace](#develop-with-an-application). The offline release trial serves both modules on a local proxy using the test version `v7.1.0`.
+**Optional SQLite storage.** Import `code.jonnify.com/mx-echo/ownerstore/v7` from its own module. To try it from source, [add the store to your workspace](#develop-with-an-application).
+
+**In-memory rate limiting (unreleased).** In the development checkout, [choose a rate limiter store](#choose-a-rate-limiter-store). Only the in-memory implementation needs the separate `ratemem` module.
+
+The offline release trial serves all three modules on a local Go proxy. It uses `v7.1.0` as a test version.
 
 ## Serve a request
 
@@ -99,7 +103,8 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7/observe` | Describe one finished request as a value, write it as JSON and hand it to a sink |
 | `code.jonnify.com/mx-echo/v7/observe/stdhttp` | Name and observe the requests of any `http.Handler`, with the standard mux's pattern |
 | `code.jonnify.com/mx-echo/v7/fibervisor` | Read the attempt the fv supervisor gave the process, state the build, and write observations as JSON lines |
-| `code.jonnify.com/mx-echo/v7/middleware` | HTTP middleware, including request logging, recovery and compression |
+| `code.jonnify.com/mx-echo/v7/middleware` | HTTP middleware, including request logging, recovery, compression and the rate limiter with its store interfaces |
+| `code.jonnify.com/mx-echo/middleware/ratemem/v7` (separate module, unreleased) | Keep a token bucket per identifier in this process using `golang.org/x/time/rate` |
 | `code.jonnify.com/mx-echo/v7/echotest` | Request contexts, response recorders and fixtures for handler tests |
 
 The root package imports neither `fibervisor` nor `observe/stdhttp`, and reads no fv environment. A test holds that rule for every package the root imports.
@@ -242,7 +247,9 @@ The two requests print `1 Hello Ada` and `2 Hello Sam`. With the published wrapp
 
 Import `code.jonnify.com/mx-echo/v7/route` to inspect routes or build paths without importing the server. Route registration still uses `echo.Route`.
 
-Existing code can keep `echo.RouteInfo`, `echo.Routes`, `echo.PathValue` and `echo.PathValues`. These aliases refer to the same types in `route`, so values pass between packages without conversion. Reflection reports the defining package. For example, `reflect.TypeOf(echo.RouteInfo{}).PkgPath()` now returns `code.jonnify.com/mx-echo/v7/route`.
+Existing code can keep `echo.RouteInfo`. It is an alias for `route.Info`, so values pass between the two packages without conversion. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` refer to types of the same name in `route`.
+
+For `t := reflect.TypeOf(echo.RouteInfo{})`, `t.Name()` now returns `Info` and `t.PkgPath()` returns `code.jonnify.com/mx-echo/v7/route`.
 
 ```go
 package main
@@ -254,16 +261,25 @@ import (
 )
 
 func main() {
-	user := route.RouteInfo{Path: "/users/:id"}
+	user := route.Info{Path: "/users/:id"}
 	fmt.Println(user.Reverse(42))
 }
 ```
 
 This prints `/users/42`. `Reverse` substitutes values in path order without URL escaping.
 
+### Choose a rate limiter store
+
+If you supply your own `middleware.RateLimiterStore`, keep `e.Use(middleware.RateLimiter(store))`. The store must implement `Allow(string) (bool, error)`. If it also implements `middleware.RateLimiterStoreContext`, the middleware calls `AllowContext` instead so the store can set response headers.
+
+The [published version](#install) uses `middleware.NewRateLimiterMemoryStore(20)`. In this checkout, [add the memory store to your workspace](#develop-with-an-application), import `code.jonnify.com/mx-echo/middleware/ratemem/v7` and use `ratemem.NewRateLimiterMemoryStore(20)`. Keep `middleware.RateLimiter` and `middleware.RateLimiterWithConfig`. These names also moved to `ratemem`.
+
+- `NewRateLimiterMemoryStoreWithConfig` and `RateLimiterMemoryStoreConfig`
+- `DefaultRateLimiterMemoryStoreConfig`, `RateLimiterMemoryStore` and `Visitor`
+
 ## Open the workspace
 
-Open the directory containing [go.mod](go.mod) in GoLand or another Go editor. The commands below cover the root module. To check the store separately, run them again from `ownerstore/`.
+Open the directory containing [go.mod](go.mod) in GoLand or another Go editor. The commands below cover the root module. Go stops at nested module boundaries. Repeat the commands in `middleware/ratemem/` and `ownerstore/` to check each store.
 
 ```sh
 go version
@@ -273,7 +289,7 @@ go vet ./...
 go test -race ./...
 ```
 
-The `go` directive sets the minimum supported toolchain. To check both modules from the repository root, use `GOTOOLCHAIN=go1.27.4 make check`. `make init` downloads the module dependencies and installs the pinned linter. Put the Go binary installation directory on your `PATH` before running `make check`.
+The `go` directive sets the minimum supported toolchain. To check all three modules from the repository root, use `GOTOOLCHAIN=go1.27.4 make check`. `make init` downloads the module dependencies and installs the pinned linter. Put the Go binary installation directory on your `PATH` before running `make check`.
 
 | Target | What it runs |
 | --- | --- |
@@ -297,7 +313,14 @@ Place the `mx-echo` and `myapp` checkouts side by side. From their parent direct
 go work init ./mx-echo ./myapp
 ```
 
-If a workspace already exists, use `go work use ./mx-echo ./myapp` instead. For an application that imports the store, also run `go work use ./mx-echo/ownerstore`. Then test your application from the same directory.
+If a workspace already exists, use `go work use ./mx-echo ./myapp` instead. Add only the optional modules your application imports.
+
+| Your application uses | Run from the parent directory |
+| --- | --- |
+| In-memory rate limiting | `go work use ./mx-echo/middleware/ratemem` |
+| SQLite storage | `go work use ./mx-echo/ownerstore` |
+
+Test your application from the same directory.
 
 ```sh
 go -C myapp test ./...

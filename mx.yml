@@ -25,17 +25,17 @@
 # module F therefore has five jobs of its own, and row module-jobs of rows/mx-echo.rows.sh fails when one is missing, is
 # no step of its workflow, or names a folder that holds no go.mod. A module folder is a folder that holds a go.mod, found
 # by find, relative to the root (`.` is the root); a path with a component .git, vendor, testdata, or one that starts with
-# _ or ".", is not one (Go's ./... skips it; a go.mod there is a fixture). Today there are two: the root, whose
-# jobs are the unsuffixed ones below, and ownerstore (code.jonnify.com/mx-echo/ownerstore/v7), whose jobs are the
-# suffixed ones. A job has no working directory, so a nested module's jobs name the folder with `go -C`; golangci-lint
-# has no -C flag, so its job changes the directory itself. For F (the suffix is F with / written as -):
+# _ or ".", is not one (Go's ./... skips it; a go.mod there is a fixture). The root jobs are unsuffixed. The nested
+# modules ownerstore and middleware/ratemem each have suffixed jobs. A job has no working directory, so a nested
+# module's jobs name the folder with `go -C`. The lint job changes directory itself because golangci-lint has no -C.
+# For F (the suffix is F with / written as -):
 #   lint-F:  argv: [sh, -c, "cd F && exec golangci-lint run ./..."]    step {id: lint-F, job: lint-F} of workflow check
 #   vet-F:   argv: [go, -C, F, vet, ./...]                             step {id: vet-F, job: vet-F, needs: [lint-F]}
 #   race-F:  argv: [go, -C, F, test, -race, ./...]                     step {id: race-F, job: race-F, needs: [vet-F]}
 #   tidy-F:  argv: [go, -C, F, mod, tidy, -diff]                       step {id: tidy-F, job: tidy-F}
 #   mod-F:   argv: [go, -C, F, test, ./...]                            step {id: F, job: mod-F} of workflow modules
 # Each of the five also has `env: {GOWORK: "off"}`, `worker: go` and `requires: {load: heavy}`; every job that runs go or
-# golangci-lint sets GOWORK=off. The root's `./...` stops at ownerstore's go.mod, so ownerstore is judged by its own jobs only.
+# golangci-lint sets GOWORK=off. The root's `./...` stops at each nested go.mod.
 #
 # Where the jobs run:
 # - Every job that compiles runs on the worker `go`, which names the lane darwin (.mxrc.yml). That lane is m5 itself, on
@@ -114,8 +114,18 @@ jobs:
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
+  mod-route:
+    argv: [go, test, ./route]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   mod-pattern:
     argv: [go, test, ./route/pattern]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-httpadapter:
+    argv: [go, test, ./httpadapter]
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
@@ -184,6 +194,31 @@ jobs:
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
+  mod-middleware-ratemem:
+    argv: [go, -C, middleware/ratemem, test, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  lint-middleware-ratemem:
+    argv: [sh, -c, "cd middleware/ratemem && exec golangci-lint run ./..."]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  vet-middleware-ratemem:
+    argv: [go, -C, middleware/ratemem, vet, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  race-middleware-ratemem:
+    argv: [go, -C, middleware/ratemem, test, -race, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  tidy-middleware-ratemem:
+    argv: [go, -C, middleware/ratemem, mod, tidy, -diff]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   # The root's opt-ins, selected by test name. optin-off checks the default path with none of them in use: the import
   # rule, the allocation guards with no observer, and the error handlers unchanged.
   optin-off:
@@ -224,11 +259,17 @@ workflows:
       - {id: vet-ownerstore, job: vet-ownerstore, needs: [lint-ownerstore]}
       - {id: race-ownerstore, job: race-ownerstore, needs: [vet-ownerstore]}
       - {id: tidy-ownerstore, job: tidy-ownerstore}
+      - {id: lint-middleware-ratemem, job: lint-middleware-ratemem}
+      - {id: vet-middleware-ratemem, job: vet-middleware-ratemem, needs: [lint-middleware-ratemem]}
+      - {id: race-middleware-ratemem, job: race-middleware-ratemem, needs: [vet-middleware-ratemem]}
+      - {id: tidy-middleware-ratemem, job: tidy-middleware-ratemem}
   modules:
     steps:
       - {id: root, job: mod-root}
       - {id: bind, job: mod-bind}
+      - {id: route, job: mod-route}
       - {id: pattern, job: mod-pattern}
+      - {id: httpadapter, job: mod-httpadapter}
       - {id: server, job: mod-server}
       - {id: outcome, job: mod-outcome}
       - {id: reqid, job: mod-reqid}
@@ -238,6 +279,7 @@ workflows:
       - {id: echotest, job: mod-echotest}
       - {id: fibervisor, job: mod-fibervisor}
       - {id: ownerstore, job: mod-ownerstore}
+      - {id: middleware-ratemem, job: mod-middleware-ratemem}
   optin:
     steps:
       - {id: off, job: optin-off}

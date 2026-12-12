@@ -218,10 +218,10 @@ func NewConcurrentRouter(r Router) Router
 
 ## RouteInfo
 
-In this development checkout, import `code.jonnify.com/mx-echo/v7/route` for [route metadata](README.md#use-route-metadata) without importing the server. `echo.RouteInfo`, `echo.Routes`, `echo.PathValue` and `echo.PathValues` are aliases for the types below. Reflection now reports `code.jonnify.com/mx-echo/v7/route` as their defining package. The published version pinned in the README defines them in `echo`. Registration still uses `echo.Route`.
+In this development checkout, import `code.jonnify.com/mx-echo/v7/route` for [route metadata](README.md#use-route-metadata) without importing the server. `echo.RouteInfo` is an alias for `route.Info`. Reflection reports the name `Info` and package path `code.jonnify.com/mx-echo/v7/route`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` refer to the same names in `route`. The published version pinned in the README defines these types in `echo`. Registration still uses `echo.Route`.
 
 ```go
-type RouteInfo struct {
+type Info struct {
     Name       string
     Method     string
     Path       string
@@ -229,7 +229,7 @@ type RouteInfo struct {
 }
 
 // Routes type with filtering methods
-type Routes []RouteInfo
+type Routes []Info
 // Methods: FilterByMethod, FilterByName, FilterByPath, FindByMethodPath, Reverse
 ```
 

@@ -13,8 +13,8 @@ import (
 
 // Both spellings must be assignable without conversions.
 var (
-	_ route.RouteInfo  = echo.RouteInfo{}
-	_ echo.RouteInfo   = route.RouteInfo{}
+	_ route.Info       = echo.RouteInfo{}
+	_ echo.RouteInfo   = route.Info{}
 	_ route.Routes     = echo.Routes{}
 	_ echo.Routes      = route.Routes{}
 	_ route.PathValue  = echo.PathValue{}
@@ -24,9 +24,15 @@ var (
 )
 
 func TestEchoAliases(t *testing.T) {
-	for _, v := range []any{echo.RouteInfo{}, echo.Routes{}, echo.PathValue{}, echo.PathValues{}} {
-		if got := reflect.TypeOf(v).PkgPath(); got != "code.jonnify.com/mx-echo/v7/route" {
-			t.Errorf("%T is defined in %q, want the route package", v, got)
+	for name, value := range map[string]any{
+		"Info":       echo.RouteInfo{},
+		"Routes":     echo.Routes{},
+		"PathValue":  echo.PathValue{},
+		"PathValues": echo.PathValues{},
+	} {
+		typ := reflect.TypeOf(value)
+		if typ.Name() != name || typ.PkgPath() != "code.jonnify.com/mx-echo/v7/route" {
+			t.Errorf("got %s.%s, want code.jonnify.com/mx-echo/v7/route.%s", typ.PkgPath(), typ.Name(), name)
 		}
 	}
 }

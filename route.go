@@ -54,9 +54,8 @@ func (r Route) WithPrefix(pathPrefix string, middlewares []MiddlewareFunc) Route
 	return r
 }
 
-// RouteInfo describes a registered route. This and the other route aliases
-// retain their Echo names in source. Reflection reports the route package.
-type RouteInfo = route.RouteInfo
+// RouteInfo describes a registered route. Reflection reports [route.Info].
+type RouteInfo = route.Info
 
 // Routes is an ordered collection of registered routes.
 type Routes = route.Routes
