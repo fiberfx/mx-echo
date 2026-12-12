@@ -217,4 +217,4 @@ if err := sc.Start(ctx, e); err != nil {
 ## Project documents
 
 - [FiberFX roadmap](ROADMAP.md)
-- [Changelog and upstream history](CHANGELOG.md)
+- [Changelog](CHANGELOG.md)
