@@ -149,6 +149,7 @@ consumer store "$child" "$child" 'ratemem.NewRateLimiterMemoryStore(1)'
 
 fresh source
 go mod graph >"$S/graph"
+test -s "$S/graph"
 go list -mod=readonly -deps ./... >"$S/prod"
 go list -mod=readonly -deps -test ./... >"$S/tests"
 grep -Fxq "$root/middleware" "$S/prod"
@@ -161,7 +162,8 @@ fresh reverse
 printf 'package middleware_test\nimport _ "%s"\n' "$child" >middleware/planted_reverse_test.go
 go mod edit -require="$child@$v"
 go list -mod=mod -deps -test ./... >"$S/planted"
-grep -Fxq "$child" "$S/planted"
+# Go may append a bracketed test binary name to this package's import path.
+awk -v m="$child" '$1 == m { found=1 } END { exit !found }' "$S/planted" || fail "planted import missing"
 grep -Fxq 'golang.org/x/time/rate' "$S/planted"
 if clean "$S/planted"; then fail "reverse test import survived"; fi
 echo "ROW KILLED reverse middleware test import"
