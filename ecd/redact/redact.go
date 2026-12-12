@@ -18,6 +18,7 @@ import (
 // Class identifies a field's sensitivity. The zero value is invalid.
 type Class int
 
+// These classes select the default storage mode and the HMAC digest length.
 const (
 	Public           Class = iota + 1 // Raw by default.
 	Identifier                        // Raw by default.
@@ -41,6 +42,7 @@ func (c Class) valid() bool { return c > 0 && c < Class(len(classes)) }
 // Mode controls what survives projection. Zero selects the class default.
 type Mode int
 
+// These modes determine which parts of a value are retained in storage.
 const (
 	Raw  Mode = iota + 1 // Keep the text unchanged.
 	Mask                 // Keep no text.
@@ -224,9 +226,10 @@ func validDigest(c Class, s string) bool {
 		return false
 	}
 	for _, ch := range s {
-		if !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f') {
-			return false
+		if ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f' {
+			continue
 		}
+		return false
 	}
 	return true
 }
