@@ -1,8 +1,34 @@
 # ecd
 
-`ecd/` holds MX Echo ECD. It has no Go package of its own: every ECD package lives in a folder below it, and the packages are
-added one story at a time. Today `ecd/problem` and `ecd/problem/echoadapter` exist; every other row of the table is data
-until its story lands.
+The MX Echo v7 development checkout has three ECD packages in the root module. The `ecd/` directory itself has no Go package.
+
+| Package | Use |
+| --- | --- |
+| [`ecd/problem`](problem/doc.go) | Describe application errors with the ECD problem catalogue. |
+| [`ecd/problem/echoadapter`](problem/echoadapter/doc.go) | Turn those problems into Echo responses. |
+| [`ecd/redact`](redact/redact.go) | Choose which fields remain readable and verify stored digests after key rotation. |
+
+The other paths in `ecd/paths.tsv` are planned. The audit package and the separate examples module are still pending.
+
+## Store a classified field
+
+Import `code.jonnify.com/mx-echo/v7/ecd/redact` in this checkout. From the repository root, run the
+[rotation example](redact/example_test.go) with Go 1.27.4.
+
+```sh
+GOWORK=off go test -count=1 -run '^ExampleStoreProjector_Matches$' ./ecd/redact
+```
+
+`NewKeyring` copies the keys. Put the active key first and retain earlier keys by ID. Pass the ring and
+`StorePolicy{}` to `NewStoreProjector`. Its `Store` method keeps `Public` and `Identifier` text unchanged.
+It stores a 64-character HMAC-SHA256 hex digest for `SensitiveIP` and only the first eight characters for
+`SensitiveDigest8`. The short form can collide. Use it only for display.
+
+Save the returned `Stored` value with its tenant and context. To check a candidate after rotation, call
+`Matches` with that record, a `Value` of the same class and the original tenant and context.
+If any class uses HMAC, construction without keys fails unless you set `AllowMaskFallback`.
+That option changes HMAC fields to `Mask` when keys are absent, leaving `Text` and `KeyID` empty.
+Keep request URI sanitization and credential masking separate from this storage policy.
 
 ## The one table of import paths
 
