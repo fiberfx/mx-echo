@@ -29,20 +29,23 @@ const (
 // a forced stop itself, as exit 2, where fv would otherwise record a SIGKILL.
 //
 // With the grace unknown (Grace reports false), DrainFor returns want as given, with the meaning want has in
-// StartConfig: 0 is 10 s. With the grace known, it returns want when want is positive and the grace leaves 500 ms
-// after it; otherwise it returns the grace less 500 ms, and never less than 100 ms. Under a known grace it never
-// returns 0 or less: a zero GracefulTimeout means 10 s, which is past fv's kill, and a negative one stops nothing.
+// StartConfig: 0 is 10 s. With the grace known, it returns the grace less 500 ms, and never less than 100 ms, or
+// want when that is shorter: a positive want is never lengthened. Under a known grace it never returns 0 or less: a
+// zero GracefulTimeout means 10 s, which is past fv's kill, and a negative one stops nothing, so a want of 0 or less
+// is read as no want and gets the grace less 500 ms.
 //
-// A grace of 600 ms or less gives 100 ms: fv's default grace of 500 ms leaves the drain 398 ms of margin. At a
-// grace of about 100 ms or less fv's kill comes first, and the service's exit 2 is never reported.
+// A grace of 600 ms or less gives a want of 100 ms or more a drain of 100 ms: fv's default grace of 500 ms leaves
+// the drain 398 ms of margin. At a grace of about 100 ms or less fv's kill comes first, and the service's exit 2 is
+// never reported.
 func (s Supervision) DrainFor(want time.Duration) time.Duration {
 	if !s.grace.known {
 		return want
 	}
-	if want > 0 && s.grace.d-drainMargin >= want {
-		return want
+	room := max(s.grace.d-drainMargin, drainFloor)
+	if want > 0 {
+		return min(want, room)
 	}
-	return max(s.grace.d-drainMargin, drainFloor)
+	return room
 }
 
 // stopGrace is the grace Read found: known is false when FV_GRACE_MS was unset or not fv's text, and then d is 0.

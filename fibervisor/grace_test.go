@@ -164,6 +164,10 @@ func TestDrainFor(t *testing.T) {
 		{"a want of 0 is a want of nothing: the grace less the margin", "4000", true, 0, 3500 * time.Millisecond},
 		{"a negative want is no want: the grace less the margin", "4000", true, -time.Nanosecond, 3500 * time.Millisecond},
 		{"a want of 0 with a short grace: the floor", "500", true, 0, 100 * time.Millisecond},
+		{"a short want is never lengthened to the floor", "400", true, 50 * time.Millisecond, 50 * time.Millisecond},
+		{"a short want with a grace that holds it", "4000", true, 50 * time.Millisecond, 50 * time.Millisecond},
+		{"a want of the floor's size under the floor's grace", "500", true, 100 * time.Millisecond, 100 * time.Millisecond},
+		{"a want of 1 ns with a grace of 0", "0", true, time.Nanosecond, time.Nanosecond},
 		{"unknown grace, a want of 0: as StartConfig reads it", "", false, 0, 0},
 		{"unknown grace, a negative want: as given", "", false, -time.Nanosecond, -time.Nanosecond},
 	}
@@ -190,7 +194,8 @@ func TestDrainForNotSupervised(t *testing.T) {
 
 // checkDrain returns an error unless drain is what DrainFor owes a service that wants want when fv gives grace: a drain
 // that ends before fv's kill by the margin, or the floor of 100 ms when the grace leaves less; the want itself when the
-// grace holds it; and never 0 or less under a known grace, where 0 means 10 s and a negative value stops nothing.
+// grace holds it; never longer than a positive want; and never 0 or less under a known grace, where 0 means 10 s and a
+// negative value stops nothing.
 func checkDrain(grace time.Duration, known bool, want, drain time.Duration) error {
 	if !known {
 		if drain != want {
@@ -201,6 +206,9 @@ func checkDrain(grace time.Duration, known bool, want, drain time.Duration) erro
 	if drain <= 0 {
 		return fmt.Errorf("DrainFor(%v) = %v under a grace of %v: a drain of 0 or less is not a bound", want, drain, grace)
 	}
+	if want > 0 && drain > want {
+		return fmt.Errorf("DrainFor(%v) = %v under a grace of %v: longer than the want", want, drain, grace)
+	}
 	if limit := max(grace-500*time.Millisecond, 100*time.Millisecond); drain > limit {
 		return fmt.Errorf("DrainFor(%v) = %v under a grace of %v: past %v, where fv's kill lands mid-drain", want, drain, grace, limit)
 	}
@@ -210,7 +218,9 @@ func checkDrain(grace time.Duration, known bool, want, drain time.Duration) erro
 	return nil
 }
 
-// TestDrainForBound sweeps the graces and the wants around the rule's edges: every drain is bounded by checkDrain.
+// TestDrainForBound sweeps the graces and the wants around the rule's edges: every drain is bounded by checkDrain, whose
+// invariants are that a drain ends before fv's kill, is never 0 or less under a known grace, and is never longer than a
+// positive want.
 func TestDrainForBound(t *testing.T) {
 	wants := []time.Duration{-time.Second, -time.Nanosecond, 0, time.Nanosecond, 50 * time.Millisecond, time.Second,
 		3 * time.Second, 10 * time.Second}
@@ -245,6 +255,7 @@ func TestDrainForViolation(t *testing.T) {
 		{"a drain of 0, which StartConfig reads as 10 s", grace, true, 0, 0},
 		{"a negative drain, which stops nothing", grace, true, -time.Nanosecond, -time.Nanosecond},
 		{"longer than a positive want", grace, true, time.Second, 3 * time.Second},
+		{"a short want lengthened to the floor", 400 * time.Millisecond, true, 50 * time.Millisecond, 100 * time.Millisecond},
 		{"shorter than the want, though the grace holds it", grace, true, 3 * time.Second, time.Second},
 		{"the grace guessed for an unknown grace", 0, false, 3 * time.Second, 500 * time.Millisecond},
 		{"the want changed for an unknown grace", 0, false, 0, 100 * time.Millisecond},
