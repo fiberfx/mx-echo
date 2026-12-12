@@ -322,7 +322,7 @@ k=0
 grep -q '^store-name: a copy with one line put back: 1 lines (red)' "$S/mx.log" && k=1
 row "$(plant $k)" R2-06p "store-name's copy with ownerstore/testdata/contract/SOURCE.txt patched is found red" "$s"
 
-# R2-07: the release candidate at N: Version and ownerstore's require of the root both read N
+# R2-07: the release candidate at N: Version and both nested modules' root requirements read N
 # selected MODULE: check the consumer's selection (including any replacement), checksum and actual download.
 selected() {
 	[ -s "$GOMODCACHE/cache/download/$1/@v/v$N.zip" ] &&
@@ -375,9 +375,12 @@ r07() (
 	# Check both sides of the archive transfer, even on shells without pipefail.
 	git -C "$WT" archive -o "$S/c7.tar" HEAD && tar -xf "$S/c7.tar" -C "$c7" || exit 1
 	edit "$c7/version.go" "s|^\([[:space:]]*Version[[:space:]]*=[[:space:]]*\)\"[^\"]*\"|\1\"$N\"|" || exit 1
-	edit "$c7/ownerstore/go.mod" -e "s|^\([[:space:]]*\)$root v[^[:space:]]*|\1$root v$N|" \
-		-e "s|^require $root v[^[:space:]]*|require $root v$N|" || exit 1
+	for gm in ownerstore/go.mod middleware/ratemem/go.mod; do
+		edit "$c7/$gm" -e "s|^\([[:space:]]*\)$root v[^[:space:]]*|\1$root v$N|" \
+			-e "s|^require $root v[^[:space:]]*|require $root v$N|" || exit 1
+	done
 	sh "$R/lockstep.sh" "$c7" >"$S/r07lock" 2>&1 &&
+		grep -Fxq "ownerstore/go.mod: v$N" "$S/r07lock" && grep -Fxq "middleware/ratemem/go.mod: v$N" "$S/r07lock" &&
 		grep -Fxq "version.go: $N" "$S/r07lock" && grep -Fxq "lockstep: ok $N" "$S/r07lock" ||
 		{ show "$S/r07lock"; exit 1; }
 	echo "    candidate: lockstep: ok $N"
