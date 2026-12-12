@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: © 2026 Jonnify
 # Run from the Echo archive with MX_ECHO_INPUTS containing gomod and mx-code.
 # The optional package or consumer argument isolates either proof. All faults
 # run in scratch copies. Never relay raw consumer output (even on failure).
