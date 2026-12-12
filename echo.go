@@ -968,26 +968,6 @@ func WrapHandler(h http.Handler) HandlerFunc {
 	}
 }
 
-// WrapMiddleware wraps `func(http.Handler) http.Handler` into `echo.MiddlewareFunc`
-func WrapMiddleware(m func(http.Handler) http.Handler) MiddlewareFunc {
-	return func(next HandlerFunc) HandlerFunc {
-		return func(c *Context) (err error) {
-			req := c.Request()
-			req.Pattern = c.Path()
-			for _, p := range c.PathValues() {
-				req.SetPathValue(p.Name, p.Value)
-			}
-
-			m(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				c.SetRequest(r)
-				c.SetResponse(NewResponse(w, c.echo.Logger))
-				err = next(c)
-			})).ServeHTTP(c.Response(), req)
-			return
-		}
-	}
-}
-
 func applyMiddleware(h HandlerFunc, middleware ...MiddlewareFunc) HandlerFunc {
 	for i := len(middleware) - 1; i >= 0; i-- {
 		h = middleware[i](h)

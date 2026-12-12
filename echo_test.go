@@ -781,33 +781,6 @@ func TestEchoWrapHandler(t *testing.T) {
 	assert.Equal(t, "/:id", actualPattern)
 }
 
-func TestEchoWrapMiddleware(t *testing.T) {
-	e := New()
-
-	var actualID string
-	var actualPattern string
-	e.Use(WrapMiddleware(func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			actualID = r.PathValue("id")
-			actualPattern = r.Pattern
-			h.ServeHTTP(w, r)
-		})
-	}))
-
-	e.GET("/:id", func(c *Context) error {
-		return c.String(http.StatusTeapot, "OK")
-	})
-
-	req := httptest.NewRequest(http.MethodGet, "/123", nil)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusTeapot, rec.Code)
-	assert.Equal(t, "OK", rec.Body.String())
-	assert.Equal(t, "123", actualID)
-	assert.Equal(t, "/:id", actualPattern)
-}
-
 func TestEchoConnect(t *testing.T) {
 	e := New()
 
