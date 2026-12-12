@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: © 2015 LabStack LLC and Echo contributors
+// SPDX-FileCopyrightText: © 2026 Jonnify
 
 package route_test
 
