@@ -25,8 +25,8 @@
 #   R2-05  good       rows/ownerstore.rows.sh from the module ownerstore/v7: 41 rows pass, 11 mutants, 5 targets built with
 #                     CGO_ENABLED=0                                         plant R2-05p: the script's own 11 mutants
 #   R2-06  good       row store-name of rows/mx-echo.rows.sh passes, its patched copy found red   plant R2-06p: that copy
-#   R2-07  violating  on a candidate copy at 7.1.0 (Version and the nested require), served by rows/trial-proxy.sh: a consumer
-#                     importing .../v7/ownerstore fails to build; the same consumer importing ownerstore/v7 builds
+#   R2-07  violating  on a candidate copy at 7.1.0 (Version and the nested require), served by rows/trial-proxy.sh:
+#                     the old .../v7/ownerstore fails; ownerstore/v7 pulls in the root, reqid alone fetches no modernc.org
 #   R2-08  good       every link into mx-echo/ownerstore/ in the ecd_runtime specs resolves to a file of this tree
 #                                                                           plant R2-08p: a copy with one target renamed
 #   R2-90  head       rows/lockstep.sh exits 0
@@ -323,41 +323,84 @@ grep -q '^store-name: a copy with one line put back: 1 lines (red)' "$S/mx.log" 
 row "$(plant $k)" R2-06p "store-name's copy with ownerstore/testdata/contract/SOURCE.txt patched is found red" "$s"
 
 # R2-07: the release candidate at N: Version and ownerstore's require of the root both read N
-s=$(date +%s)
-c7=$S/c7
-gitc() { git -c user.name=rung2 -c user.email=rung2@example.invalid -c commit.gpgsign=false "$@"; }
-copy "$c7"
-edit "$c7/version.go" "s|^\([[:space:]]*Version[[:space:]]*=[[:space:]]*\)\"[^\"]*\"|\1\"$N\"|"
-edit "$c7/ownerstore/go.mod" "s|^\([[:space:]]*\)$root v[^[:space:]]*|\1$root v$N|"
-echo "    candidate: $(sh "$R/lockstep.sh" "$c7" | tail -n 1)"
-(cd "$c7" && git init -q && gitc add -A && gitc commit -qm "candidate $N") || echo "    git init of the candidate failed"
-sha7=$(git -C "$c7" rev-parse HEAD)
-(cd "$c7" && sh "$R/trial-proxy.sh" "$sha7" "$N" "$S/out7") >"$S/r07t" 2>&1
-trc=$?
-grep -E '^(module|staged|trial-proxy)' "$S/r07t" | sed 's/^/    /'
-# consumer NAME IMPORT REQUIRES...: a scratch module importing IMPORT, built against the trial proxy alone
-consumer() {
-	d=$S/$1; shift
-	mkdir -p "$d" "$S/mc.$(basename "$d")"
-	printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "$1" >"$d/main.go"
-	shift
-	{ printf 'module example.invalid/consumer\n\ngo 1.27.4\n\nrequire (\n'; for m in "$@"; do printf '\t%s v%s\n' "$m" "$N"; done; printf ')\n'; } >"$d/go.mod"
-	(cd "$d" && env GOPROXY="file://$S/out7" GOSUMDB=off GOFLAGS='-mod=mod -modcacherw' GOWORK=off GOTOOLCHAIN=local \
-		GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$S/mc.$(basename "$d")" go build ./... </dev/null)
+# selected MODULE: check the consumer's selection (including any replacement), checksum and actual download.
+selected() {
+	[ -s "$GOMODCACHE/cache/download/$1/@v/v$N.zip" ] &&
+		awk -v m="$1" -v v="v$N" '$1 == m && $2 == v && $3 ~ /^h1:./ { found=1 } END { exit !found }' go.sum ||
+		{ echo "      expected $1 v$N in the cache and go.sum"; return 1; }
+	got=$(go list -mod=readonly -m "$1") || return 1
+	echo "      selected $got"
+	[ "$got" = "$1 v$N" ]
 }
-consumer old "$root/ownerstore" "$root" >"$S/r07old" 2>&1
-orc=$?
-consumer new "$own" "$root" "$own" >"$S/r07new" 2>&1
-nrc=$?
-consumer reqid "$root/reqid" "$root" >"$S/r07reqid" 2>&1
-qrc=$?
-echo "    old path $root/ownerstore: go build rc $orc:"; grep -v '^go: downloading' "$S/r07old" | sed -n '1,4s/^/      /p'
-echo "    new path $own: go build rc $nrc"
-[ $nrc = 0 ] || show "$S/r07new" 6
-echo "    a consumer of reqid alone: go build rc $qrc; its go.sum lines naming modernc.org/ or x/sys: $(grep -c -E 'modernc\.org/|golang\.org/x/sys' "$S/reqid/go.sum" 2>/dev/null)"
-ok=1
-[ $trc = 0 ] && [ $orc != 0 ] && grep -Eq "(does not contain package|no required module provides package) $root/ownerstore" "$S/r07old" && [ $nrc = 0 ] && ok=0
-row "$(verdict $ok)" R2-07 "at $N the old path $root/ownerstore fails to build (rc $orc), the module $own builds (rc $nrc)" "$s"
+# consumer NAME IMPORT REQUIRE: each starts with exactly one requirement and an empty module cache.
+consumer() (
+	export GOMODCACHE=$S/mc.$1
+	mkdir "$S/$1" "$GOMODCACHE" && cd "$S/$1" || exit 2
+	printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "$2" >main.go || exit 2
+	printf 'module example.invalid/consumer\n\ngo 1.27.4\n\nrequire %s v%s\n' "$3" "$N" >go.mod || exit 2
+	# -mod=mod could discover the root at latest even if the published requirement were missing.
+	if [ "$3" = "$own" ]; then
+		awk -v m="$root" -v v="v$N" '
+			$1 == "require" && $2 == "(" { block=1; next }
+			$1 == ")" { block=0 }
+			($1 == "require" && $2 == m && $3 == v) || (block && $1 == m && $2 == v) { found=1 }
+			END { exit !found }
+		' "$S/out7/$own/@v/v$N.mod" || { echo "    served $own must require $root v$N"; exit 1; }
+	fi
+	go build ./... </dev/null >"$S/r07$1" 2>&1
+	rc=$?
+	echo "    $2: go build rc $rc"
+	if [ $rc != 0 ] || [ "$1" = old ]; then
+		sed '/^go: downloading/d; s/^/      /' "$S/r07$1"
+		exit "$rc"
+	fi
+	selected "$3" || exit 1
+	case $1 in
+	new) selected "$root" ;;
+	reqid)
+		# Scan the private download cache as well as go.sum. An unrelated x/sys edge is allowed.
+		find "$GOMODCACHE/cache/download" -name modernc.org -print >"$S/modernc" || exit 1
+		[ ! -s "$S/modernc" ] && awk '/^modernc[.]org\// { exit 1 }' go.sum ||
+			{ echo "      reqid: modernc.org in cache or go.sum"; exit 1; }
+		echo "      reqid: no modernc.org in cache or go.sum" ;;
+	esac
+)
+r07() (
+	c7=$S/c7
+	unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+	export HOME=$S/home7 GOPATH=$S/gopath7 GOCACHE=$S/gocache TMPDIR=$S XDG_CONFIG_HOME=$S/home7
+	export GOENV=off GO111MODULE=on GOWORK=off GOTOOLCHAIN=local GOFLAGS='-mod=mod -modcacherw' GOSUMDB=off
+	export GOPRIVATE= GONOPROXY= GONOSUMDB= GOPROXY="file://$S/out7" MX_ECHO_MODCACHE=$IN/gomod
+	mkdir "$c7" "$HOME" "$GOPATH" && mkdir -p "$GOCACHE" || exit 1
+	# Check both sides of the archive transfer, even on shells without pipefail.
+	git -C "$WT" archive -o "$S/c7.tar" HEAD && tar -xf "$S/c7.tar" -C "$c7" || exit 1
+	edit "$c7/version.go" "s|^\([[:space:]]*Version[[:space:]]*=[[:space:]]*\)\"[^\"]*\"|\1\"$N\"|" || exit 1
+	edit "$c7/ownerstore/go.mod" -e "s|^\([[:space:]]*\)$root v[^[:space:]]*|\1$root v$N|" \
+		-e "s|^require $root v[^[:space:]]*|require $root v$N|" || exit 1
+	sh "$R/lockstep.sh" "$c7" >"$S/r07lock" 2>&1 &&
+		grep -Fxq "version.go: $N" "$S/r07lock" && grep -Fxq "lockstep: ok $N" "$S/r07lock" ||
+		{ show "$S/r07lock"; exit 1; }
+	echo "    candidate: lockstep: ok $N"
+	cd "$c7" && git init -q && git add -A &&
+		git -c user.name=rung2 -c user.email=rung2@example.invalid -c commit.gpgsign=false commit -qm "candidate $N" || exit 1
+	sha7=$(git rev-parse --verify HEAD) || exit 1
+	sh "$R/trial-proxy.sh" "$sha7" "$N" "$S/out7" >"$S/r07t" 2>&1 &&
+		grep -Eq '^staged: [1-9][0-9]* modules, 0 missing$' "$S/r07t" || { show "$S/r07t"; exit 1; }
+	grep -E '^(module|staged|trial-proxy)' "$S/r07t" | sed 's/^/    /'
+	staged "$c7" "$S/out7" || exit 1
+
+	consumer old "$root/ownerstore" "$root"
+	orc=$?
+	consumer new "$own" "$own"
+	nrc=$?
+	consumer reqid "$root/reqid" "$root"
+	qrc=$?
+	[ $orc != 0 ] && grep -Fq -e "does not contain package $root/ownerstore" \
+		-e "no required module provides package $root/ownerstore" "$S/r07old" && [ $nrc = 0 ] && [ $qrc = 0 ]
+)
+s=$(date +%s)
+r07
+row "$(verdict $?)" R2-07 "at $N the old path $root/ownerstore fails, $own resolves the root, and reqid builds without modernc.org" "$s"
 
 # r08 TREE: every link into mx-echo/ownerstore/ in the specs resolves to a file of TREE
 specs=${MX_ECHO_SPECS:-/Users/jonny/dev/ecd/kan/specs/ecd_runtime}
