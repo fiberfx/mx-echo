@@ -74,6 +74,7 @@ type DefaultRouter struct {
 	unescapePathParamValues  bool
 	useEscapedPathForRouting bool
 	autoHandleHEAD           bool
+	paramsMatchOneSegment    bool
 }
 
 // RouterConfig is configuration options for (default) router
@@ -126,6 +127,13 @@ type RouterConfig struct {
 	//
 	// Disabled by default.
 	AutoHandleHEAD bool
+
+	// ParamsMatchOneSegment makes a path parameter that ends a route, such as :name in /items/:name, match one
+	// path segment, as {name} does in net/http: /items/a/b then does not match /items/:name. By default (false)
+	// such a parameter takes the rest of the path. The segment comes from the path UseEscapedPathForMatching
+	// selects: by default an encoded slash (%2F) stays inside it, with UseEscapedPathForMatching it separates
+	// segments. With UnescapePathParamValues a matched a%2Fb is still returned as a/b.
+	ParamsMatchOneSegment bool
 }
 
 // NewRouter returns a new Router instance.
@@ -146,6 +154,7 @@ func NewRouter(config RouterConfig) *DefaultRouter {
 		methodNotAllowedHandler: methodNotAllowedHandler,
 		optionsMethodHandler:    optionsMethodHandler,
 		autoHandleHEAD:          config.AutoHandleHEAD,
+		paramsMatchOneSegment:   config.ParamsMatchOneSegment,
 	}
 	if config.NotFoundHandler != nil {
 		r.notFoundHandler = config.NotFoundHandler
@@ -811,14 +820,15 @@ func hasPendingInlineVerbSplit(n *node, path string, searchIndex, paramIndex int
 // A split is only chosen when the whole prefix of the inline verb child matches. Routing therefore never backtracks
 // into the param node from a prefix mismatch of that child, and the split only needs to be retried when backtracking
 // from within the child's subtree.
-func (n *node) inlineVerbSplit(search string, from int) int {
+func (n *node) inlineVerbSplit(search string, from int, oneSegment bool) int {
 	verbs := n.findStaticChild(':')
 	for i := from; i < len(search); i++ {
 		switch search[i] {
 		case '/':
-			if len(n.staticChildren) == 1 {
+			if len(n.staticChildren) == 1 && !oneSegment {
 				// the inline verb child is the only child (a param node never has a param or any child): without a
-				// split the param takes the rest of the path, as a leaf param does
+				// split the param takes the rest of the path, as a leaf param does, unless the router's
+				// ParamsMatchOneSegment is set
 				return len(search)
 			}
 			return i
@@ -1055,14 +1065,14 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 			currentNode = child
 			i := 0
 			l := len(search)
-			if currentNode.isLeaf {
+			if currentNode.isLeaf && !r.paramsMatchOneSegment {
 				// when param node does not have any children (path param is last piece of route path) then param node should
-				// act similarly to any node - consider all remaining search as match
+				// act similarly to any node - consider all remaining search as match, unless ParamsMatchOneSegment is set
 				i = l
 			} else if currentNode.hasColonChild {
 				// an inline verb (`/:name\:verb`) can end the param value at a literal colon. Start with the first
 				// possible split, the param node is retried with the next one before backtracking (see below).
-				i = currentNode.inlineVerbSplit(search, 0)
+				i = currentNode.inlineVerbSplit(search, 0, r.paramsMatchOneSegment)
 			} else if i = strings.IndexByte(search, '/'); i < 0 {
 				i = l
 			}
@@ -1127,7 +1137,7 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 		// before backtracking to its parent.
 		pv := &pathValues[paramIndex-1]
 		start := searchIndex - len(pv.Value)
-		searchIndex = start + currentNode.inlineVerbSplit(path[start:], len(pv.Value)+1)
+		searchIndex = start + currentNode.inlineVerbSplit(path[start:], len(pv.Value)+1, r.paramsMatchOneSegment)
 		pv.Value = path[start:searchIndex]
 		search = path[searchIndex:]
 		continue
