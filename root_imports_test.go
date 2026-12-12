@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// SPDX-FileCopyrightText: © 2015 LabStack LLC and Echo contributors
+// SPDX-FileCopyrightText: © 2026 Jonnify
 
 package echo_test
 
@@ -34,6 +34,7 @@ const rootImportsModule = "code.jonnify.com/mx-echo/v7/"
 var rootImportsAllowed = map[string]bool{
 	rootImportsModule + "bind":                true,
 	rootImportsModule + "server":              true,
+	rootImportsModule + "route":               true,
 	rootImportsModule + "route/pattern":       true,
 	rootImportsModule + "outcome":             true,
 	rootImportsModule + "reqid":               true,
@@ -170,6 +171,9 @@ func TestRootImports(t *testing.T) {
 		t.Error(err)
 	}
 	t.Logf("the root and the packages of the module it imports: %s", strings.Join(dirs, ", "))
+	if !slices.Contains(dirs, "route") {
+		t.Error("the root import walk did not reach route")
+	}
 	if !slices.ContainsFunc(dirs, func(dir string) bool { return strings.HasPrefix(dir, "internal/") }) {
 		t.Errorf("the walk reached no internal package (%s): row R6 would be blind to them again", strings.Join(dirs, ", "))
 	}
