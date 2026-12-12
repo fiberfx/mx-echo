@@ -5,13 +5,21 @@
 set -eu
 umask 077
 case ${1:-all} in package | consumer | all) lane=${1:-all} ;; *) exit 2 ;; esac
+# The offline Debian image starts as root. MX Code refuses to initialize
+# its fixture database under that account. Drop privileges before creating
+# scratch files and leave the caller's root-owned Go cache untouched.
+if [ "$lane" != package ] && [ "$(id -u)" = 0 ]; then
+	unset MX_ECHO_GOCACHE
+	export USER=nobody LOGNAME=nobody
+	exec setpriv --reuid=nobody --regid=nogroup --clear-groups sh "$0" "$lane"
+fi
 tree=$(cd "${MX_ECHO_TREE:-$(dirname "$0")/..}" && pwd)
 inputs=${MX_ECHO_INPUTS:-/w/inputs}
 fixtures=$tree/rows/testdata/rung5/redact
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
-unset GIT_DIR GIT_WORK_TREE
+unset GIT_DIR GIT_WORK_TREE PROJECT_ROOT
 export GOWORK=off GOTOOLCHAIN=local GOPROXY="file://$inputs/gomod" GOSUMDB=off GONOPROXY=none
 export GOFLAGS="-mod=readonly -modcacherw" GOPATH="$scratch/gopath" GOMODCACHE="$scratch/gopath/pkg/mod"
 export HOME="$scratch/home" GOCACHE=${MX_ECHO_GOCACHE:-$scratch/cache}
@@ -125,6 +133,7 @@ prepare() (
 )
 
 controls() {
+	hook_ok=false route_ok=false
 	start=$(date +%s)
 	if ! prepare "$1" >"$scratch/setup.log" 2>&1; then
 		row FAIL "MX-$1-$2" "stand setup"
@@ -137,6 +146,7 @@ controls() {
 			"$route") names='TestRedactRequestURI TestRung5Query TestRung5Manifest' ;;
 		esac
 		if check "$app" "$pkg" "$names"; then
+			if [ "$pkg" = "$hook" ]; then hook_ok=true; else route_ok=true; fi
 			row PASS "MX-$1-$2-${pkg##*/}" "$names"
 		else
 			row FAIL "MX-$1-$2-${pkg##*/}" "$names"
@@ -162,21 +172,22 @@ if [ "$lane" != package ]; then
 		row CNM MX-controls "offline inputs or Git missing"
 	else
 		controls published control
-		baseline=$bad
 		controls local control
-		if [ "$bad" = "$baseline" ]; then
+		if "$hook_ok"; then
 			fault update "$hook" deliver.go 's/webhook_model.UpdateHookTask(ctx, t)/error(nil)/' \
 				TestRung5DeliveryHistory 'history update missing'
 			fault gitlab "$hook" deliver.go 's/Headers\[k\] = "\*\*\*\*\*\*"/Headers[k] = strings.Join(vals, ",")/' \
 				TestRung5DeliveryHistory 'history GitLab mask mismatch'
 			fault authorization "$hook" deliver.go 's/Headers\["Authorization"\] = redacted/Headers["Authorization"] = authorization/' \
 				TestRung5DeliveryHistory 'history authorization mask mismatch'
+		fi
+		if "$route_ok"; then
 			fault query "$route" logger.go 's/if secretQueryParams\[/if false \&\& secretQueryParams[/' \
 				TestRung5Query 'query mask mismatch'
 			fault manifest "$route" logger.go '/path = secretPathSegment.ReplaceAllString/d' \
 				TestRung5Manifest 'manifest mask mismatch'
-			controls local rerun
 		fi
+		controls local rerun
 	fi
 	echo "consumer rows $((n - count)) bad $((bad - before)) cnm $cnm"
 fi
