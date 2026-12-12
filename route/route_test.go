@@ -14,31 +14,31 @@ import (
 
 func exampleRoutes() Routes {
 	return Routes{
-		RouteInfo{
+		Info{
 			Method:     http.MethodGet,
 			Path:       "/users",
 			Parameters: nil,
 			Name:       "GET:/users",
 		},
-		RouteInfo{
+		Info{
 			Method:     http.MethodGet,
 			Path:       "/users/:id",
 			Parameters: []string{"id"},
 			Name:       "GET:/users/:id",
 		},
-		RouteInfo{
+		Info{
 			Method:     http.MethodPost,
 			Path:       "/users/:id",
 			Parameters: []string{"id"},
 			Name:       "POST:/users/:id",
 		},
-		RouteInfo{
+		Info{
 			Method:     http.MethodDelete,
 			Path:       "/groups",
 			Parameters: nil,
 			Name:       "non_unique_name",
 		},
-		RouteInfo{
+		Info{
 			Method:     http.MethodPost,
 			Path:       "/groups",
 			Parameters: nil,
@@ -97,7 +97,7 @@ func TestRoutes_FindByMethodPath(t *testing.T) {
 
 			if tc.expectError != "" {
 				assert.EqualError(t, err, tc.expectError)
-				assert.Equal(t, RouteInfo{}, ri)
+				assert.Equal(t, Info{}, ri)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -357,7 +357,7 @@ func TestRouteInfo_Reverse(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := RouteInfo{
+			r := Info{
 				Path:       tc.givenPath,
 				Parameters: tc.givenParams,
 				Name:       tc.expect,
@@ -389,12 +389,12 @@ func TestCloneEmpty(t *testing.T) {
 		assert.Equal(t, Routes{}, routes.Clone())
 	}
 	for _, params := range [][]string{nil, {}} {
-		assert.Nil(t, RouteInfo{Parameters: params}.Clone().Parameters)
+		assert.Nil(t, Info{Parameters: params}.Clone().Parameters)
 	}
 }
 
 func TestRouteInfoReverseInlineVerb(t *testing.T) {
-	ri := RouteInfo{Path: `/r/:name\:cancel`}
+	ri := Info{Path: `/r/:name\:cancel`}
 	assert.Equal(t, "/r/foo:cancel", ri.Reverse("foo"))
 	assert.Equal(t, "/r/:name:cancel", ri.Reverse())
 }
