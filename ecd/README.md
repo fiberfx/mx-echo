@@ -19,8 +19,8 @@ Import `code.jonnify.com/mx-echo/v7/ecd/redact` in this checkout. From the repos
 GOWORK=off go test -count=1 -run '^ExampleStoreProjector_Matches$' ./ecd/redact
 ```
 
-`NewKeyring` copies the keys. Put the active key first and retain earlier keys by ID. Pass the ring and
-`StorePolicy{}` to `NewStoreProjector`. Its `Store` method keeps `Public` and `Identifier` text unchanged.
+`NewKeyring` copies the keys. Put the active key first and retain earlier keys by ID. Pass
+`StorePolicy{}` and the ring to `NewStoreProjector`. Its `Store` method keeps `Public` and `Identifier` text unchanged.
 It stores a 64-character HMAC-SHA256 hex digest for `SensitiveIP` and only the first eight characters for
 `SensitiveDigest8`. The short form can collide. Use it only for display.
 
@@ -51,7 +51,7 @@ root imports it. Such a package is a nested module:
 
 - its path is `code.jonnify.com/mx-echo/<folder>/v7` (for example `code.jonnify.com/mx-echo/ecd/audit/auditpg/v7` in
   `ecd/audit/auditpg/`), and its tag is `<folder>/v7.1.N`;
-- its `go.mod` requires `code.jonnify.com/mx-echo/v7` at the current `Version` and replaces it with the relative path to
+- its `go.mod` requires `code.jonnify.com/mx-echo/v7` at the current `Version`, or at the pseudo-version above it that `rows/lockstep.sh` accepts, as `ownerstore` and `middleware/ratemem` do, and replaces it with the relative path to
   the root (`../../..` from a folder three levels deep);
 - `rows/lockstep.sh` lists it, and `mx.yml` has its five jobs (lint, vet, race, tidy and mod).
 
@@ -68,7 +68,7 @@ ECD is MIT, copyright Jonnify. Every Go file under `ecd/` starts with two lines,
 // SPDX-FileCopyrightText: © 2026 Jonnify
 ```
 
-`ecd/LICENSE` holds the MIT notice for ECD. The root `LICENSE` is upstream Echo's notice for the framework and stays as it is.
+`ecd/LICENSE` holds the MIT notice for ECD. The root `LICENSE` is Jonnify's MIT licence for the framework; `NOTICE.txt` keeps LabStack's notice for the portions derived from Echo.
 
 ## The rows that hold this
 
