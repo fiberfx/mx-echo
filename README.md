@@ -6,17 +6,19 @@
 
 MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the v5.4.7 fixes adapted to v7. Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were.
 
-The minimum Go version is **1.27.4**. The latest release is **v7.0.2**.
+This source tree requires **Go 1.27.4** or later (see [go.mod](go.mod)). The [GitHub releases](https://github.com/fiberfx/mx-echo/releases) from v7.0.0 through v7.0.2 included `ownerstore` in `github.com/fiberfx/mx-echo/v7`.
 
 ## Install
 
+**HTTP.** The router and middleware need only the root module, `code.jonnify.com/mx-echo/v7`. It has no SQLite dependency. Run this command in the directory containing your application's `go.mod`.
+
 ```sh
-go get code.jonnify.com/mx-echo/v7@latest
+go get code.jonnify.com/mx-echo/v7@v7.0.3-0.20261207023544-e40174fbc549
 ```
 
-The module was `github.com/fiberfx/mx-echo/v7` up to v7.0.2 and is `code.jonnify.com/mx-echo/v7` from now on.
+Add the imports from the HTTP example below, then run `go mod tidy` in your application.
 
-After adding imports such as `middleware`, run `go mod tidy` in the application to record the dependencies its packages use.
+**Optional SQLite storage.** Import `code.jonnify.com/mx-echo/ownerstore/v7` from its own module. To try it from source, [add the store to your workspace](#develop-with-an-application). The offline release trial serves both modules on a local proxy using the test version `v7.1.0`.
 
 ## Serve a request
 
@@ -79,7 +81,9 @@ Fibervisor's responses service composes an Echo router with the same lifecycle t
 
 ## Packages
 
-Eight standalone packages were added from v6.2.0 to v6.5.0, and `ownerstore` in v7.0.0. They share the framework's module and version, and [examples/reference](examples/reference/) composes them with no Echo type.
+The eight standalone packages added from v6.2.0 to v6.5.0 belong to the root module. [examples/reference](examples/reference/) combines several of them without using Echo types.
+
+The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for its keys and `modernc.org/sqlite` for storage. Importing `reqid` alone does not pull in the SQLite driver.
 
 | Import | Responsibility |
 | --- | --- |
@@ -165,7 +169,7 @@ Each `Supervision` method returns a new value and changes nothing it is given.
 
 ## Compatibility
 
-- **v7 changes only the module path of v6.** An importer replaces `/v6/` with `/v7/` in its import paths; package `mxdb` is removed, and nothing else of v6.10.0 moved. v6 stayed source-compatible from v6.1.0 on. Identifiers that moved into a standalone package remain in the root as aliases, such as `TimeOpts` and `ErrInvalidCertOrKeyType`, and `echo.StartConfig` remains available. Programs that inspect the defining package of `TimeOpts` through reflection see `code.jonnify.com/mx-echo/v7/bind` since v6.2.0. Each patch release from v6.6.1 to v6.7.1 keeps every exported identifier with the same type, and adds or moves nothing.
+- **Moving from v6.** The v7.0.0 release changed the module suffix from `/v6` to `/v7` and removed `mxdb`. For this source tree, use the full paths in [Packages](#packages). v6 stayed source-compatible from v6.1.0 on. Identifiers that moved into a standalone package remain in the root as aliases, such as `TimeOpts` and `ErrInvalidCertOrKeyType`, and `echo.StartConfig` remains available. In this tree, reflection reports `code.jonnify.com/mx-echo/v7/bind` as the defining package of `TimeOpts`. Each patch release from v6.6.1 to v6.7.1 keeps every exported identifier with the same type, and adds or moves nothing.
 - **New behaviour is opt-in.** `Config.Observer`, `OnStop`, `server.Owner`, `Echo.Freeze` and the `fibervisor` methods change nothing until a service uses them.
 - **Defaults are unchanged.** With none of the v6.8.0 additions used, the request path and every default are those of v6.7.1.
 - **No cost when off.** With no observer set, the request path is the one of v6.1.0, and a routed request allocates nothing more.
@@ -180,7 +184,7 @@ For an application moving from v5, change Echo imports in handlers, middleware a
 
 ## Open the workspace
 
-Open the directory containing [go.mod](go.mod) in GoLand or another Go editor. Run Go commands from that directory.
+Open the directory containing [go.mod](go.mod) in GoLand or another Go editor. The commands below cover the root module. To check the store separately, run them again from `ownerstore/`.
 
 ```sh
 go version
@@ -190,11 +194,11 @@ go vet ./...
 go test -race ./...
 ```
 
-The `go` directive sets the minimum supported toolchain. To repeat the contributor checks on this exact patch release, use `GOTOOLCHAIN=go1.27.4 make check`. `make init` downloads the module dependencies and installs the pinned linter. Put the Go binary installation directory on your `PATH` before running `make check`.
+The `go` directive sets the minimum supported toolchain. To check both modules from the repository root, use `GOTOOLCHAIN=go1.27.4 make check`. `make init` downloads the module dependencies and installs the pinned linter. Put the Go binary installation directory on your `PATH` before running `make check`.
 
 | Target | What it runs |
 | --- | --- |
-| `make check` | The contributor checks: `lint`, `vet` and `race` (the default target) |
+| `make check` | Run `lint`, `vet`, `race` and `tidy` in each module (default target) |
 | `make init` | Download module dependencies and install golangci-lint v2.15.0 |
 | `make lint` | golangci-lint with the repository's [configuration](.golangci.yaml) |
 | `make vet` | `go vet ./...` |
@@ -208,18 +212,21 @@ The `go` directive sets the minimum supported toolchain. To repeat the contribut
 
 ### Develop with an application
 
-While developing MX Echo and an application together, put their checkouts under a common parent. For an application module in `myapp`, run the following from the parent directory. If a workspace already exists there, use `go work use ./mx-echo ./myapp` to add the modules.
+Place the `mx-echo` and `myapp` checkouts side by side. From their parent directory, create a workspace for the HTTP module and your application.
 
 ```sh
 go work init ./mx-echo ./myapp
+```
+
+If a workspace already exists, use `go work use ./mx-echo ./myapp` instead. For an application that imports the store, also run `go work use ./mx-echo/ownerstore`. Then test your application from the same directory.
+
+```sh
 go -C myapp test ./...
 ```
 
-The workspace selects the local MX Echo checkout.
-
 ## Contributing
 
-Run `make check` before proposing a change. Use `go test -race ./...` when changing request handling or shared state. Preserve the order of pre-routing, group and route middleware when changing the request path. Keep package imports under the v6 module path and retain upstream attribution in inherited files. [CLAUDE.md](CLAUDE.md) maps each responsibility to its source files.
+Run `make check` before proposing a change. Use `go test -race ./...` when changing request handling or shared state. Preserve the order of pre-routing, group and route middleware when changing the request path. Use the module paths in [Packages](#packages) and retain upstream attribution in inherited files. [CLAUDE.md](CLAUDE.md) maps each responsibility to its source files.
 
 ## Changes and roadmap
 
