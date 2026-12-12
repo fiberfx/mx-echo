@@ -56,7 +56,7 @@ func NewRateLimiterMemoryStoreWithConfig(config RateLimiterMemoryStoreConfig) (s
 	store.rate = config.Rate
 	store.burst = config.Burst
 	store.expiresIn = config.ExpiresIn
-	if config.ExpiresIn == 0 {
+	if config.ExpiresIn <= 0 {
 		store.expiresIn = DefaultRateLimiterMemoryStoreConfig.ExpiresIn
 	}
 	if config.Burst == 0 {
@@ -75,7 +75,7 @@ type RateLimiterMemoryStoreConfig struct {
 	// Burst is the bucket capacity. Zero uses the rate rounded up, with a minimum of one.
 	Burst int
 	// ExpiresIn is the idle time after which a visitor can be removed on cleanup.
-	// Zero uses [DefaultRateLimiterMemoryStoreConfig].ExpiresIn.
+	// Zero or negative uses [DefaultRateLimiterMemoryStoreConfig].ExpiresIn.
 	ExpiresIn time.Duration
 }
 

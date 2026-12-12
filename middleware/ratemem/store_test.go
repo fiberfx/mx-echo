@@ -194,6 +194,24 @@ func TestNewRateLimiterMemoryStore(t *testing.T) {
 	}
 }
 
+func TestRateLimiterMemoryStore_NegativeExpiresInUsesDefault(t *testing.T) {
+	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+		Rate: 1, Burst: 1, ExpiresIn: -time.Second,
+	})
+	assert.Equal(t, DefaultRateLimiterMemoryStoreConfig.ExpiresIn, store.expiresIn)
+
+	now := store.lastCleanup
+	store.timeNow = func() time.Time { return now }
+	allowed, err := store.Allow("one")
+	assert.NoError(t, err)
+	assert.True(t, allowed)
+	// The same identifier at the same instant has no token left: a negative
+	// expiry must not discard its bucket and so disable limiting.
+	allowed, err = store.Allow("one")
+	assert.NoError(t, err)
+	assert.False(t, allowed)
+}
+
 func TestRateLimiterMemoryStore_FractionalRateDefaultBurst(t *testing.T) {
 	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
 		Rate: 0.5, // fractional rate should get a burst of at least 1
