@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2026 Jonnify
 // SPDX-FileCopyrightText: © 2015 LabStack LLC and Echo contributors
 
 // Package route describes routes and their path parameters independently of a server.
