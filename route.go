@@ -4,15 +4,11 @@
 package echo
 
 import (
-	"bytes"
-	"errors"
-	"fmt"
 	"reflect"
 	"runtime"
 	"slices"
-	"strings"
 
-	"code.jonnify.com/mx-echo/v7/route/pattern"
+	"code.jonnify.com/mx-echo/v7/route"
 )
 
 // Route contains information to adding/registering new route with the router.
@@ -57,56 +53,18 @@ func (r Route) WithPrefix(pathPrefix string, middlewares []MiddlewareFunc) Route
 	return r
 }
 
-// RouteInfo contains information about registered Route.
-type RouteInfo struct {
-	Name       string
-	Method     string
-	Path       string
-	Parameters []string
+// RouteInfo describes a registered route. This and the other route aliases
+// retain their Echo names in source. Reflection reports the route package.
+type RouteInfo = route.RouteInfo
 
-	// NOTE: handler and middlewares are not exposed because handler could be already wrapping middlewares. Therefore,
-	// it is not always 100% known if handler function already wraps middlewares or not. In Echo handler could be one
-	// function or several functions wrapping each other.
-}
+// Routes is an ordered collection of registered routes.
+type Routes = route.Routes
 
-// Clone creates copy of RouteInfo
-func (r RouteInfo) Clone() RouteInfo {
-	return RouteInfo{
-		Name:       r.Name,
-		Method:     r.Method,
-		Path:       r.Path,
-		Parameters: append([]string(nil), r.Parameters...),
-	}
-}
+// PathValue pairs a path parameter name with its captured value.
+type PathValue = route.PathValue
 
-// Reverse reverses route to URL string by replacing path parameters with given params values.
-func (r RouteInfo) Reverse(pathValues ...any) string {
-	uri := new(bytes.Buffer)
-	nextValue := 0
-	pattern.Walk(r.Path, func(part pattern.Part) {
-		switch part.Kind {
-		case pattern.Static:
-			uri.WriteString(part.Value)
-		case pattern.Param:
-			if nextValue < len(pathValues) {
-				fmt.Fprint(uri, pathValues[nextValue])
-				nextValue++
-			} else {
-				// placeholder for a missing value. An escaped colon in a param name is written without its backslash.
-				uri.WriteByte(paramLabel)
-				uri.WriteString(strings.ReplaceAll(part.Value, `\:`, ":"))
-			}
-		case pattern.Any:
-			if nextValue < len(pathValues) {
-				fmt.Fprint(uri, pathValues[nextValue])
-				nextValue++
-			} else {
-				uri.WriteString(strings.ReplaceAll(part.Value, `\:`, ":"))
-			}
-		}
-	})
-	return uri.String()
-}
+// PathValues holds path parameters in capture order.
+type PathValues = route.PathValues
 
 // HandlerName returns string name for given function.
 func HandlerName(h HandlerFunc) string {
@@ -115,91 +73,4 @@ func HandlerName(h HandlerFunc) string {
 		return runtime.FuncForPC(reflect.ValueOf(h).Pointer()).Name()
 	}
 	return t.String()
-}
-
-// Clone creates copy of Routes
-func (r Routes) Clone() Routes {
-	result := make(Routes, len(r))
-	for i, route := range r {
-		result[i] = route.Clone()
-	}
-	return result
-}
-
-// Reverse reverses route to URL string by replacing path parameters with given params values.
-func (r Routes) Reverse(routeName string, pathValues ...any) (string, error) {
-	for _, rr := range r {
-		if rr.Name == routeName {
-			return rr.Reverse(pathValues...), nil
-		}
-	}
-	return "", errors.New("route not found")
-}
-
-// FindByMethodPath searched for matching route info by method and path
-func (r Routes) FindByMethodPath(method string, path string) (RouteInfo, error) {
-	if r == nil {
-		return RouteInfo{}, errors.New("route not found by method and path")
-	}
-
-	for _, rr := range r {
-		if rr.Method == method && rr.Path == path {
-			return rr, nil
-		}
-	}
-	return RouteInfo{}, errors.New("route not found by method and path")
-}
-
-// FilterByMethod searched for matching route info by method
-func (r Routes) FilterByMethod(method string) (Routes, error) {
-	if r == nil {
-		return nil, errors.New("route not found by method")
-	}
-
-	result := make(Routes, 0)
-	for _, rr := range r {
-		if rr.Method == method {
-			result = append(result, rr)
-		}
-	}
-	if len(result) == 0 {
-		return nil, errors.New("route not found by method")
-	}
-	return result, nil
-}
-
-// FilterByPath searched for matching route info by path
-func (r Routes) FilterByPath(path string) (Routes, error) {
-	if r == nil {
-		return nil, errors.New("route not found by path")
-	}
-
-	result := make(Routes, 0)
-	for _, rr := range r {
-		if rr.Path == path {
-			result = append(result, rr)
-		}
-	}
-	if len(result) == 0 {
-		return nil, errors.New("route not found by path")
-	}
-	return result, nil
-}
-
-// FilterByName searched for matching route info by name
-func (r Routes) FilterByName(name string) (Routes, error) {
-	if r == nil {
-		return nil, errors.New("route not found by name")
-	}
-
-	result := make(Routes, 0)
-	for _, rr := range r {
-		if rr.Name == name {
-			result = append(result, rr)
-		}
-	}
-	if len(result) == 0 {
-		return nil, errors.New("route not found by name")
-	}
-	return result, nil
 }
