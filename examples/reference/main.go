@@ -4,8 +4,9 @@
 //
 // What it shows: server, observe/stdhttp, fibervisor and outcome compose with no Echo type; every request is
 // named and observed as one JSON line on standard error, with the attempt fv gave the process, its trace and the
-// attempt's node id, which `fv show` takes; it stops on the signals fv stops a leaf with; and the exit status
-// says how the service ended: 0 after a drained stop, 2 after a forced one, 1 when it could not serve.
+// attempt's node id, which `fv show` takes; it stops on the signals fv stops a leaf with and drains within the
+// grace fv announces; and the exit status says how the service ended: 0 after a drained stop, 2 after a forced
+// one, 1 when it could not serve.
 //
 // What it does not show: it writes no fv record and reaches fv over nothing; its values live in memory and
 // are lost at exit; and its tests set the variables fv's code writes, they do not run it under a real fv.
@@ -44,8 +45,8 @@ const (
 	exitForced  = 2 // a stop was asked for, and the grace expired with a request still running
 )
 
-// grace is how long a stop waits for requests that are running. A supervisor's own grace must be longer, or
-// its kill lands in the middle of the drain: fv's default is 500 ms, so run this under fv with --grace 4000.
+// grace is the drain the service wants when a stop finds requests running; under fv, DrainFor shortens it so that
+// it ends before fv's kill.
 const grace = 3 * time.Second
 
 // maxValue is the largest value a key may hold.
@@ -93,7 +94,7 @@ func run(ctx context.Context, addr string, stdout, stderr io.Writer) int {
 		Logger:          logger,
 		HideBanner:      true,
 		HidePort:        true,
-		GracefulTimeout: grace,
+		GracefulTimeout: sup.DrainFor(grace),
 		// Called once the listener is bound: the address is the service's word that it accepts connections.
 		ListenerAddrFunc: func(bound net.Addr) { fmt.Fprintln(stdout, bound.String()) },
 		// Called on this goroutine, after the listener closed and the stop ended, before Start returns.

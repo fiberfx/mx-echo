@@ -104,7 +104,8 @@ type child struct {
 }
 
 // start runs the test binary as the service on addr, with env added to an environment that holds none of
-// fv's variables. The child is killed when the test ends, if it is still running.
+// fv's variables, FV_GRACE_MS among them: a grace is the test's to give, in env. The child is killed when the test
+// ends, if it is still running.
 func start(t *testing.T, addr string, env []string) *child {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -122,7 +123,7 @@ func start(t *testing.T, addr string, env []string) *child {
 	}
 	for _, kv := range os.Environ() {
 		switch name, _, _ := strings.Cut(kv, "="); name {
-		case "TRACEPARENT", "FV_PATH", "FV_TRACE", childVar, addrVar:
+		case "TRACEPARENT", "FV_PATH", "FV_TRACE", "FV_GRACE_MS", childVar, addrVar:
 		default:
 			c.cmd.Env = append(c.cmd.Env, kv)
 		}
@@ -395,25 +396,9 @@ func TestReferenceService(t *testing.T) {
 		}
 	})
 
-	// A save whose body never arrives is still running when the grace expires. The service's "100 Continue"
-	// tells the test that the handler is reading the body, so the stop is sent with the request in flight.
 	t.Run("a request past the grace is a forced stop", func(t *testing.T) {
 		c := start(t, "127.0.0.1:0", fvEnv())
-		conn, err := net.DialTimeout("tcp", c.address(t), wait)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer conn.Close()
-		if err := conn.SetDeadline(time.Now().Add(wait)); err != nil {
-			t.Fatal(err)
-		}
-		const head = "PUT /api/responses/slow HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n"
-		if _, err := io.WriteString(conn, head); err != nil {
-			t.Fatal(err)
-		}
-		if interim, err := bufio.NewReader(conn).ReadString('\n'); err != nil || !strings.HasPrefix(interim, "HTTP/1.1 100") {
-			t.Fatalf("the service did not ask for the body: %q, %v", interim, err)
-		}
+		hold(t, c)
 		asked := time.Now()
 		if status := c.stop(t); status != exitForced {
 			t.Errorf("exit status %d after a forced stop, want %d\nstdout: %s", status, exitForced, c.stdout)
@@ -422,6 +407,42 @@ func TestReferenceService(t *testing.T) {
 			t.Errorf("the service ended %v after the stop was asked, before its grace of %v expired", took, grace)
 		}
 	})
+
+	// fv's grace is shorter than the service's own: the drain ends before fv's kill, so the stop is forced and the
+	// service reports exit 2, instead of draining for 3 s and being killed at the grace.
+	t.Run("under fv's grace of 1 s a request past the drain is a forced stop within the grace", func(t *testing.T) {
+		c := start(t, "127.0.0.1:0", append(fvEnv(), "FV_GRACE_MS=1000"))
+		hold(t, c)
+		asked := time.Now()
+		if status := c.stop(t); status != exitForced {
+			t.Errorf("exit status %d after a forced stop, want %d\nstdout: %s", status, exitForced, c.stdout)
+		}
+		if took := time.Since(asked); took < 500*time.Millisecond || took >= time.Second {
+			t.Errorf("the service ended %v after the stop was asked, want 500 ms or more and less than fv's grace of 1 s", took)
+		}
+	})
+}
+
+// hold opens a request that is still running when the grace expires: a save whose body never arrives. The service's
+// "100 Continue" tells the test that the handler is reading the body, so a stop sent after hold returns finds the
+// request in flight. The connection is closed when the test ends.
+func hold(t *testing.T, c *child) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", c.address(t), wait)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if err := conn.SetDeadline(time.Now().Add(wait)); err != nil {
+		t.Fatal(err)
+	}
+	const head = "PUT /api/responses/slow HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n"
+	if _, err := io.WriteString(conn, head); err != nil {
+		t.Fatal(err)
+	}
+	if interim, err := bufio.NewReader(conn).ReadString('\n'); err != nil || !strings.HasPrefix(interim, "HTTP/1.1 100") {
+		t.Fatalf("the service did not ask for the body: %q, %v", interim, err)
+	}
 }
 
 func TestReferenceServiceViolation(t *testing.T) {

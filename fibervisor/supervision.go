@@ -66,8 +66,8 @@ func LinesOf(w io.Writer, s Supervision) observe.Sink {
 // How fv reads the end. Its rule sees whether a stop was requested and whether the exit code is 0, nothing else:
 // a requested stop decides stop whatever the code, and otherwise exit 0 decides done and any other code restarts
 // while restarts remain. A service that ends without being asked exits non-zero, or fv does not restart it. fv
-// sends SIGKILL to the group after its grace, 500 ms unless the call names another, and does not tell the leaf
-// that grace: a drain that is longer is killed.
+// sends SIGKILL to the group after its grace, 500 ms unless the call names another, and tells the leaf that grace in
+// FV_GRACE_MS, which Grace reads: a drain that is longer is killed, and DrainFor bounds a drain by it.
 func StopSignals() []os.Signal {
 	return []os.Signal{syscall.SIGTERM, os.Interrupt}
 }
