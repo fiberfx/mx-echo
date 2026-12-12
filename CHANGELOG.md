@@ -4,7 +4,7 @@
 
 - **Breaking module path change.** In imports, replace `github.com/fiberfx/mx-echo/` with `code.jonnify.com/mx-echo/`. Use `code.jonnify.com/mx-echo/v7` for HTTP and `code.jonnify.com/mx-echo/ownerstore/v7` for the separate SQLite store. The old `github.com/fiberfx/mx-echo` path stays at v7.0.2.
 - **Breaking middleware change.** Replace `echo.WrapMiddleware(m)` with `httpadapter.WrapMiddleware(m)` from `code.jonnify.com/mx-echo/v7/httpadapter`. The adapter now calls `m` once per wrapper instead of once per request. Preserve the request context when calling `next`. [See the two-request example](README.md#adapt-http-middleware). `echo.WrapHandler` is unchanged.
-- **Route metadata.** `echo.RouteInfo`, `echo.Routes`, `echo.PathValue` and `echo.PathValues` remain available as aliases. Reflection now reports `code.jonnify.com/mx-echo/v7/route` as their defining package. [Use the route package independently](README.md#use-route-metadata).
+- **Route metadata.** `echo.RouteInfo` is now an alias for `route.Info`. Reflection reports `Info` as its name. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` keep their names. All four types are defined in `code.jonnify.com/mx-echo/v7/route`. [Use the route package independently](README.md#use-route-metadata).
 - **Breaking change for in-memory rate limiting.** Import `code.jonnify.com/mx-echo/middleware/ratemem/v7` and replace `middleware.NewRateLimiterMemoryStore` with `ratemem.NewRateLimiterMemoryStore`. The configured constructor and memory store types moved too. [Custom stores](README.md#choose-a-rate-limiter-store) continue to use `middleware.RateLimiter` without the new module.
 
 ## MX Echo v7.0.2 — 2026-11-24

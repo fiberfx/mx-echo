@@ -246,7 +246,9 @@ The two requests print `1 Hello Ada` and `2 Hello Sam`. With the published wrapp
 
 Import `code.jonnify.com/mx-echo/v7/route` to inspect routes or build paths without importing the server. Route registration still uses `echo.Route`.
 
-Existing code can keep `echo.RouteInfo`, `echo.Routes`, `echo.PathValue` and `echo.PathValues`. These aliases refer to the same types in `route`, so values pass between packages without conversion. Reflection reports the defining package. For example, `reflect.TypeOf(echo.RouteInfo{}).PkgPath()` now returns `code.jonnify.com/mx-echo/v7/route`.
+Existing code can keep `echo.RouteInfo`. It is an alias for `route.Info`, so values pass between the two packages without conversion. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` refer to types of the same name in `route`.
+
+For `t := reflect.TypeOf(echo.RouteInfo{})`, `t.Name()` now returns `Info` and `t.PkgPath()` returns `code.jonnify.com/mx-echo/v7/route`.
 
 ```go
 package main
@@ -258,7 +260,7 @@ import (
 )
 
 func main() {
-	user := route.RouteInfo{Path: "/users/:id"}
+	user := route.Info{Path: "/users/:id"}
 	fmt.Println(user.Reverse(42))
 }
 ```
