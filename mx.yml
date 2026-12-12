@@ -114,8 +114,18 @@ jobs:
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
+  mod-route:
+    argv: [go, test, ./route]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   mod-pattern:
     argv: [go, test, ./route/pattern]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-httpadapter:
+    argv: [go, test, ./httpadapter]
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
@@ -257,7 +267,9 @@ workflows:
     steps:
       - {id: root, job: mod-root}
       - {id: bind, job: mod-bind}
+      - {id: route, job: mod-route}
       - {id: pattern, job: mod-pattern}
+      - {id: httpadapter, job: mod-httpadapter}
       - {id: server, job: mod-server}
       - {id: outcome, job: mod-outcome}
       - {id: reqid, job: mod-reqid}
