@@ -161,13 +161,14 @@ What each piece gives:
 - `Supervision.RequestNode(id)` returns the node id fv would derive for a request under the attempt. It is derived, not recorded, so `fv show` refuses it.
 - `Supervision.Transport(next)` sends each outgoing request whose context names a request with a `traceparent` naming that node. Use it as `&http.Client{Transport: sup.Transport(nil)}`.
 - `Supervision.Env(base)` gives a child process the environment under which `fv run` records it as a child of the attempt. `Supervision.LinkEnv(base, id)` gives one under which fv records a new root in the same trace, linked to the request. A nil base is `os.Environ()`, as with `os/exec`.
-- `Supervision.Grace` returns the stop grace fv gives the attempt, from `FV_GRACE_MS`. fv does not set that variable until its train 2b, so until then `Grace` reports false: the grace is unknown, not zero.
+- `Supervision.Grace` returns the stop grace fv gives the attempt, from `FV_GRACE_MS`, which fv sets for every leaf. It reports false when the process is not under fv, or is under an fv older than mx `335936bd` (21 Nov 2026): the grace is unknown, not zero.
+- `Supervision.DrainFor(want)` returns the drain to give `server.StartConfig.GracefulTimeout`, so that fv's kill does not land in the middle of a drain: `want` while the grace is unknown, otherwise the grace less 500 ms, at least 100 ms and at most a positive `want`. Under a known grace a `want` of 0 or less is read as no want. The reference service passes it as its `GracefulTimeout`.
 
 Each `Supervision` method returns a new value and changes nothing it is given.
 
 **Checked under a real fv** (the stand's fv row): `fv run` starts the reference service; `fv show` given the `attempt_node` of one of its lines exits 0 and names the service's pid; `fv show` refuses a request's id; after `fv stop` the service drains, exits 0 and leaves no process of its group.
 
-**Not yet run under a real fv:** `Env`, `LinkEnv`, `Transport` and a forced stop's exit status. `Grace` waits for fv to set `FV_GRACE_MS`.
+**Not yet run under a real fv:** `Env`, `LinkEnv`, `Transport`, `Grace`, `DrainFor` and a forced stop's exit status. The tests of `Grace` and `DrainFor` set `FV_GRACE_MS` themselves, as fv's door does.
 
 ## Compatibility
 
