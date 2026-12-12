@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## MX Echo v7.0.3 — 2026-12-12
 
-- Changed, breaking: the module path is `code.jonnify.com/mx-echo/v7`, and `ownerstore`'s is `code.jonnify.com/mx-echo/ownerstore/v7`; an importer replaces `github.com/fiberfx/mx-echo/` with `code.jonnify.com/mx-echo/` in its import paths. Every import, row script, test vector and document follows. The old `github.com/fiberfx/mx-echo` path stays at v7.0.2; no package's API or behaviour changes.
+- `code.jonnify.com/mx-echo/v7`: Changed, breaking: the module path is `code.jonnify.com/mx-echo/v7` (it was `github.com/fiberfx/mx-echo/v7` up to v7.0.2); an importer replaces `github.com/fiberfx/mx-echo/` with `code.jonnify.com/mx-echo/` in its import paths. Every import, row script, test vector and document follows; the path change alters no package's API or behaviour, and the old `github.com/fiberfx/mx-echo` path stays at v7.0.2. Changed: the root module no longer requires `modernc.org/sqlite`, `golang.org/x/sys` or the nine modules that came with them, because `ownerstore` is now a module of its own. Added: the MIT `LICENSE` (Copyright Jonnify) and `NOTICE.txt`, which credits Echo v5 by LabStack; the ECD packages `ecd/problem` (`Details`, `Language`, `RenderConfig`, `Lookup` over the 46-code catalogue, `NewError`, `Error` and `ConfigError`; standard library only) and `ecd/problem/echoadapter` (`ErrorHandlerConfig.ToErrorHandler` renders an error that has a `Problem()` as `application/problem+json` and passes every other error to the fallback unchanged); and `ecd/paths.tsv`, the table of the 32 ECD import paths, with `ecd/README.md`.
+- `code.jonnify.com/mx-echo/ownerstore/v7`: the first release at this path, as its own module that requires `code.jonnify.com/mx-echo/v7` v7.0.3. Up to v7.0.2 it was the package `ownerstore` of the root module; its API and behaviour are those of v7.0.2.
 
 ## MX Echo v7.0.2 — 2026-11-24
 
