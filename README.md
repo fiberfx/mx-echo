@@ -90,6 +90,8 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7` | Route registration, request context, binding, responses and server lifecycle |
 | `code.jonnify.com/mx-echo/v7/bind` | Convert strings and slices with pure functions, including defaults and typed time options |
 | `code.jonnify.com/mx-echo/v7/server` | Serve any `http.Handler` with a caller-owned cancellation context, listener and shutdown policy, report how the stop ended and own work that outlives a request |
+| `code.jonnify.com/mx-echo/v7/httpadapter` (unreleased) | [Adapt standard HTTP middleware](#adapt-http-middleware) to Echo handlers |
+| `code.jonnify.com/mx-echo/v7/route` (unreleased) | [Inspect routes and build paths](#use-route-metadata) without importing Echo |
 | `code.jonnify.com/mx-echo/v7/route/pattern` | Read a route pattern into its static, parameter and wildcard parts with pure functions |
 | `code.jonnify.com/mx-echo/v7/outcome` | Classify how a request ended and decide the status of an error response with pure functions |
 | `code.jonnify.com/mx-echo/v7/reqid` | Name a request with a small value ordered by time, parse an incoming `traceparent`, and mint and read Ecd IDs (eids), the COR correlation value among them |
@@ -181,6 +183,80 @@ MX Echo follows semantic versioning under the `/v7` module path. Minor releases 
 The published v6.0.0 tag declares the historical module path `github.com/fiberfx/echo/v6`. When upgrading from v6.0.0, update the imports of the framework, middleware and test helpers together. The Go package name remains `echo`.
 
 For an application moving from v5, change Echo imports in handlers, middleware and tests together. Go treats types from the two module paths as distinct. A dependency that accepts `*echo.Context` or returns `echo.MiddlewareFunc` must use the same module path as its caller. Standard `http.Handler` implementations can be mounted with `echo.WrapHandler`.
+
+## Unreleased changes
+
+The published version in [Install](#install) still provides `echo.WrapMiddleware` and defines the route types in `echo`. Both examples below require the [development checkout in a workspace](#develop-with-an-application). Try one at a time in an empty application module. Save it as `main.go` and run `go run .` there.
+
+### Adapt HTTP middleware
+
+For middleware of type `func(http.Handler) http.Handler`, import `code.jonnify.com/mx-echo/v7/httpadapter` and replace `e.Use(echo.WrapMiddleware(m))` with `e.Use(httpadapter.WrapMiddleware(m))`. Keep `echo.WrapHandler(h)` when the endpoint itself is an `http.Handler`.
+
+The published wrapper calls `m` on every request. The new adapter calls `m` once when you create the wrapper. All routes using that wrapper share the resulting handler, so protect shared state against concurrent access. Keep per-request work inside `ServeHTTP`.
+
+Middleware can respond directly or call `next.ServeHTTP(w, r)` synchronously. Derive any new context from `r.Context()`, for example with `r.WithContext(context.WithValue(r.Context(), key, value))`. Replacing it with `context.Background()` loses the link to the Echo handler. Calling `next` then produces HTTP 500.
+
+```go
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"sync/atomic"
+
+	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/httpadapter"
+)
+
+func countRequests(next http.Handler) http.Handler {
+	var count atomic.Int64
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Requests", strconv.FormatInt(count.Add(1), 10))
+		next.ServeHTTP(w, r)
+	})
+}
+
+func main() {
+	e := echo.New()
+	e.Use(httpadapter.WrapMiddleware(countRequests))
+	e.GET("/hello/:name", func(c *echo.Context) error {
+		return c.String(http.StatusOK, "Hello "+c.Param("name"))
+	})
+
+	for _, name := range []string{"Ada", "Sam"} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/hello/"+name, nil))
+		fmt.Println(rec.Header().Get("X-Requests"), rec.Body.String())
+	}
+}
+```
+
+The two requests print `1 Hello Ada` and `2 Hello Sam`. With the published wrapper, both counts were `1`.
+
+### Use route metadata
+
+Import `code.jonnify.com/mx-echo/v7/route` to inspect routes or build paths without importing the server. Route registration still uses `echo.Route`.
+
+Existing code can keep `echo.RouteInfo`, `echo.Routes`, `echo.PathValue` and `echo.PathValues`. These aliases refer to the same types in `route`, so values pass between packages without conversion. Reflection reports the defining package. For example, `reflect.TypeOf(echo.RouteInfo{}).PkgPath()` now returns `code.jonnify.com/mx-echo/v7/route`.
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"code.jonnify.com/mx-echo/v7/route"
+)
+
+func main() {
+	user := route.RouteInfo{Path: "/users/:id"}
+	fmt.Println(user.Reverse(42))
+}
+```
+
+This prints `/users/42`. `Reverse` substitutes values in path order without URL escaping.
 
 ## Open the workspace
 

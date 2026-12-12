@@ -218,6 +218,8 @@ func NewConcurrentRouter(r Router) Router
 
 ## RouteInfo
 
+In this development checkout, import `code.jonnify.com/mx-echo/v7/route` for [route metadata](README.md#use-route-metadata) without importing the server. `echo.RouteInfo`, `echo.Routes`, `echo.PathValue` and `echo.PathValues` are aliases for the types below. Reflection now reports `code.jonnify.com/mx-echo/v7/route` as their defining package. The published version pinned in the README defines them in `echo`. Registration still uses `echo.Route`.
+
 ```go
 type RouteInfo struct {
     Name       string
@@ -329,10 +331,14 @@ g.FileFS(file string, filesystem fs.FS, m ...MiddlewareFunc) RouteInfo
 
 ## Wrapping stdlib handlers
 
+For an `http.Handler` endpoint, keep `echo.WrapHandler(h)`. For middleware, the published version pinned in the README uses `echo.WrapMiddleware(m)`. In this development checkout, import `code.jonnify.com/mx-echo/v7/httpadapter` and call `httpadapter.WrapMiddleware(m)`.
+
 ```go
-echo.WrapHandler(h http.Handler) HandlerFunc
-echo.WrapMiddleware(m func(http.Handler) http.Handler) MiddlewareFunc
+echo.WrapHandler(h http.Handler) echo.HandlerFunc
+httpadapter.WrapMiddleware(m func(http.Handler) http.Handler) echo.MiddlewareFunc
 ```
+
+The adapter calls `m` once per wrapper. Shared state must be concurrency-safe. Respond directly or call `next.ServeHTTP(w, r)` synchronously, preserving `r.Context()` when deriving a request. Discarding that context makes `next` return HTTP 500. See the [two-request example](README.md#adapt-http-middleware).
 
 ## Virtual host
 

@@ -13,6 +13,11 @@ Key facts for LLMs:
 
 Open the directory containing `go.mod` and run `go list ./...` or `go test ./...`. The core, `middleware` and `echotest` packages share the same v7 module. Use `go doc` in the checkout for the current public API. See [the README](README.md) for installation and migration.
 
+## Unreleased changes
+
+- [HTTP middleware](README.md#adapt-http-middleware) in this checkout uses `httpadapter.WrapMiddleware(m)` from `code.jonnify.com/mx-echo/v7/httpadapter`. The published version in the README uses `echo.WrapMiddleware(m)`. The new wrapper constructs the handler once and shares it across requests. Call `next` synchronously with the request context preserved. Keep `echo.WrapHandler(h)` for an `http.Handler` endpoint.
+- [Route metadata](README.md#use-route-metadata) is available separately from `code.jonnify.com/mx-echo/v7/route`. Keep using `echo.RouteInfo`, `echo.Routes`, `echo.PathValue` and `echo.PathValues` as aliases. Reflection now reports `route` as their defining package.
+
 ## Core Patterns
 
 ### Server setup

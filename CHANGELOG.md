@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Changed, breaking: the module path is `code.jonnify.com/mx-echo/v7`, and `ownerstore`'s is `code.jonnify.com/mx-echo/ownerstore/v7`; an importer replaces `github.com/fiberfx/mx-echo/` with `code.jonnify.com/mx-echo/` in its import paths. Every import, row script, test vector and document follows. The old `github.com/fiberfx/mx-echo` path stays at v7.0.2; no package's API or behaviour changes.
+- **Breaking module path change.** In imports, replace `github.com/fiberfx/mx-echo/` with `code.jonnify.com/mx-echo/`. Use `code.jonnify.com/mx-echo/v7` for HTTP and `code.jonnify.com/mx-echo/ownerstore/v7` for the separate SQLite store. The old `github.com/fiberfx/mx-echo` path stays at v7.0.2.
+- **Breaking middleware change.** Replace `echo.WrapMiddleware(m)` with `httpadapter.WrapMiddleware(m)` from `code.jonnify.com/mx-echo/v7/httpadapter`. The adapter now calls `m` once per wrapper instead of once per request. Preserve the request context when calling `next`. [See the two-request example](README.md#adapt-http-middleware). `echo.WrapHandler` is unchanged.
+- **Route metadata.** `echo.RouteInfo`, `echo.Routes`, `echo.PathValue` and `echo.PathValues` remain available as aliases. Reflection now reports `code.jonnify.com/mx-echo/v7/route` as their defining package. [Use the route package independently](README.md#use-route-metadata).
 
 ## MX Echo v7.0.2 — 2026-11-24
 
