@@ -340,6 +340,8 @@ httpadapter.WrapMiddleware(m func(http.Handler) http.Handler) echo.MiddlewareFun
 
 The adapter calls `m` once per wrapper. Shared state must be concurrency-safe. Respond directly or call `next.ServeHTTP(w, r)` synchronously, preserving `r.Context()` when deriving a request. Discarding that context makes `next` return HTTP 500. See the [two-request example](README.md#adapt-http-middleware).
 
+**Custom routers.** Like the former `echo.WrapMiddleware`, the adapter copies the route pattern from `c.Path()` to `r.Pattern` and the values from `c.PathValues()` to the HTTP request before running middleware. If your router rejects a preliminary match, check fallback routes and automatic `HEAD` handling first. Keep the selected endpoint’s values. If no endpoint matches, remove the rejected path values from the Echo context before returning a 404 or 405 handler. Otherwise, middleware on a parent route can read a discarded value through `r.PathValue("name")`. The default router is unchanged.
+
 ## Virtual host
 
 ```go

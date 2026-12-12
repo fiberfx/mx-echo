@@ -235,6 +235,8 @@ func main() {
 
 The two requests print `1 Hello Ada` and `2 Hello Sam`. With the published wrapper, both counts were `1`.
 
+**Custom routers.** Like the former `echo.WrapMiddleware`, the adapter copies the route pattern from `c.Path()` to `r.Pattern` and the values from `c.PathValues()` to the HTTP request before running middleware. If your router rejects a preliminary match, check fallback routes and automatic `HEAD` handling first. Keep the selected endpoint’s values. If no endpoint matches, remove the rejected path values from the Echo context before returning a 404 or 405 handler. Otherwise, middleware on a parent route can read a discarded value through `r.PathValue("name")`. The default router is unchanged.
+
 ### Use route metadata
 
 Import `code.jonnify.com/mx-echo/v7/route` to inspect routes or build paths without importing the server. Route registration still uses `echo.Route`.
