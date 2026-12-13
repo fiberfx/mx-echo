@@ -109,6 +109,8 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 
 The root package imports neither `fibervisor` nor `observe/stdhttp`, and reads no fv environment. A test holds that rule for every package the root imports.
 
+The root module also holds `ecd/problem`, `ecd/problem/echoadapter` and `ecd/redact`, documented in [ecd/README.md](ecd/README.md).
+
 ## Run under the fv supervisor (opt-in)
 
 `fibervisor` is for a service that fv holds. A service that does not import it carries none of it. The package writes no fv record and reaches fv over nothing: it starts no process, no goroutine and no `init`. Under fv, a service reads its supervision once at start:
@@ -167,13 +169,13 @@ What each piece gives:
 - `Supervision.Transport(next)` sends each outgoing request whose context names a request with a `traceparent` naming that node. Use it as `&http.Client{Transport: sup.Transport(nil)}`.
 - `Supervision.Env(base)` gives a child process the environment under which `fv run` records it as a child of the attempt. `Supervision.LinkEnv(base, id)` gives one under which fv records a new root in the same trace, linked to the request. A nil base is `os.Environ()`, as with `os/exec`.
 - `Supervision.Grace` returns the stop grace fv gives the attempt, from `FV_GRACE_MS`, which fv sets for every leaf. It reports false when the process is not under fv, or is under an fv older than mx `335936bd` (21 Nov 2026): the grace is unknown, not zero.
-- `Supervision.DrainFor(want)` returns the drain to give `server.StartConfig.GracefulTimeout`, so that fv's kill does not land in the middle of a drain: `want` while the grace is unknown, otherwise the grace less 500 ms, at least 100 ms and at most a positive `want`. Under a known grace a `want` of 0 or less is read as no want. The reference service passes it as its `GracefulTimeout`.
+- `Supervision.DrainFor(want)` returns the drain to give `server.StartConfig.GracefulTimeout`, so that fv's kill does not land in the middle of a drain: `want` while the grace is unknown, otherwise the grace less 500 ms, raised to 100 ms if lower, then capped by a positive `want`, which is never lengthened. Under a known grace a `want` of 0 or less is read as no want. The reference service passes it as its `GracefulTimeout`.
 
 Each `Supervision` method returns a new value and changes nothing it is given.
 
-**Checked under a real fv** (the stand's fv row): `fv run` starts the reference service; `fv show` given the `attempt_node` of one of its lines exits 0 and names the service's pid; `fv show` refuses a request's id; after `fv stop` the service drains, exits 0 and leaves no process of its group.
+**Checked under a real fv** (the stand's fv row): `fv run` starts the reference service; `fv show` given the `attempt_node` of one of its lines exits 0 and names the service's pid; `fv show` refuses a request's id; after `fv stop` the service drains, exits 0 and leaves no process of its group. `rows/fibervisor-fv.rows.sh` also runs the reference under fv 0.1.0 with `--grace 1000` and a request held open: `DrainFor` gives a 500 ms drain, and the service exits 2 before fv's kill.
 
-**Not yet run under a real fv:** `Env`, `LinkEnv`, `Transport`, `Grace`, `DrainFor` and a forced stop's exit status. The tests of `Grace` and `DrainFor` set `FV_GRACE_MS` themselves, as fv's door does.
+**Not yet run under a real fv:** `Env`, `LinkEnv` and `Transport`. The tests of `Grace` and `DrainFor` set `FV_GRACE_MS` themselves, as fv's door does.
 
 ## Compatibility
 
@@ -272,7 +274,7 @@ This prints `/users/42`. `Reverse` substitutes values in path order without URL 
 
 If you supply your own `middleware.RateLimiterStore`, keep `e.Use(middleware.RateLimiter(store))`. The store must implement `Allow(string) (bool, error)`. If it also implements `middleware.RateLimiterStoreContext`, the middleware calls `AllowContext` instead so the store can set response headers.
 
-The [published version](#install) uses `middleware.NewRateLimiterMemoryStore(20)`. In this checkout, [add the memory store to your workspace](#develop-with-an-application), import `code.jonnify.com/mx-echo/middleware/ratemem/v7` and use `ratemem.NewRateLimiterMemoryStore(20)`. Keep `middleware.RateLimiter` and `middleware.RateLimiterWithConfig`. These names also moved to `ratemem`.
+The [published version](#install) uses `middleware.NewRateLimiterMemoryStore(20)`. In this checkout, [add the memory store to your workspace](#develop-with-an-application), import `code.jonnify.com/mx-echo/middleware/ratemem/v7` and use `ratemem.NewRateLimiterMemoryStore(20)`. Keep `middleware.RateLimiter` and `middleware.RateLimiterWithConfig`. These names moved to `ratemem` as well:
 
 - `NewRateLimiterMemoryStoreWithConfig` and `RateLimiterMemoryStoreConfig`
 - `DefaultRateLimiterMemoryStoreConfig`, `RateLimiterMemoryStore` and `Visitor`
@@ -332,7 +334,7 @@ Run `make check` before proposing a change. Use `go test -race ./...` when chang
 
 ## Changes and roadmap
 
-The [changelog](CHANGELOG.md) records every release and retains the upstream history. The [roadmap](ROADMAP.md) describes the FiberFX line.
+The [changelog](CHANGELOG.md) records every MX Echo release from v6.0.0; LabStack's history to v5.4.6 and the v5.4.7 changes adopted in v6.0.0 are in `CHANGELOG.md` at the tag `v7.0.2`. The [roadmap](ROADMAP.md) describes the FiberFX line.
 
 ## Origins and license
 

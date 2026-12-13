@@ -9,20 +9,26 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/signal"
+	"strconv"
+	"sync/atomic"
 
 	"code.jonnify.com/mx-echo/v7"
 	"code.jonnify.com/mx-echo/v7/bind"
 	"code.jonnify.com/mx-echo/v7/fibervisor"
+	"code.jonnify.com/mx-echo/v7/httpadapter"
 	"code.jonnify.com/mx-echo/v7/middleware"
 	"code.jonnify.com/mx-echo/v7/observe"
 	"code.jonnify.com/mx-echo/v7/observe/stdhttp"
+	"code.jonnify.com/mx-echo/v7/route"
 	"code.jonnify.com/mx-echo/v7/server"
 )
 
-// The Go blocks of README.md, each body verbatim, so that go vet and go test compile them. The examples have no
-// Output comment: they are compiled and not run, since each one serves until it is stopped.
+// The Go blocks of README.md, each body verbatim, so that go vet and go test compile them. The examples that serve
+// until they are stopped have no Output comment: they are compiled and not run. The two blocks under
+// "Unreleased changes" print and finish, so they are run and their Output is the README's.
 
 // Example_quickStart is the body of main in the README's quick start.
 func Example_quickStart() {
@@ -84,4 +90,39 @@ func readmeRun() int {
 // Example_supervisedService is the README's main of the supervised service.
 func Example_supervisedService() {
 	os.Exit(readmeRun())
+}
+
+// readmeCountRequests is countRequests of the README's «Adapt HTTP middleware» block.
+func readmeCountRequests(next http.Handler) http.Handler {
+	var count atomic.Int64
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Requests", strconv.FormatInt(count.Add(1), 10))
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Example_adaptHTTPMiddleware is the body of main in the README's «Adapt HTTP middleware» block.
+func Example_adaptHTTPMiddleware() {
+	e := echo.New()
+	e.Use(httpadapter.WrapMiddleware(readmeCountRequests))
+	e.GET("/hello/:name", func(c *echo.Context) error {
+		return c.String(http.StatusOK, "Hello "+c.Param("name"))
+	})
+
+	for _, name := range []string{"Ada", "Sam"} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/hello/"+name, nil))
+		fmt.Println(rec.Header().Get("X-Requests"), rec.Body.String())
+	}
+	// Output:
+	// 1 Hello Ada
+	// 2 Hello Sam
+}
+
+// Example_routeMetadata is the body of main in the README's «Use route metadata» block.
+func Example_routeMetadata() {
+	user := route.Info{Path: "/users/:id"}
+	fmt.Println(user.Reverse(42))
+	// Output:
+	// /users/42
 }
