@@ -22,7 +22,7 @@ Open the module root in GoLand or use the Go tools from that directory. The modu
 | Middleware implementations | `middleware/` |
 | Public testing helpers | `echotest/` |
 | Route metadata without the server | `route/` |
-| `net/http` middleware around Echo handlers | `httpadapter/` |
+| `net/http` middleware and handlers around Echo (`WrapMiddleware`, `WrapHandler`) | `echo.go` |
 | In-memory rate limiter store and the owner store (nested modules: run the Go commands in their folders, or `make check` from the root) | `middleware/ratemem/`, `ownerstore/` |
 | ECD packages | `ecd/`, with `ecd/README.md` |
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2026 Jonnify
 // SPDX-FileCopyrightText: © 2015 LabStack LLC and Echo contributors
 
 /*
@@ -965,6 +966,57 @@ func WrapHandler(h http.Handler) HandlerFunc {
 
 		h.ServeHTTP(c.Response(), req)
 		return nil
+	}
+}
+
+// Pointers to this non-zero-sized type give each WrapMiddleware its own context key.
+type wrapInvocationKey byte
+
+type wrapInvocation struct {
+	ctx  *Context
+	next HandlerFunc
+	err  error
+}
+
+// WrapMiddleware runs net/http middleware around Echo handlers. It calls m once and shares the resulting HTTP
+// handler across all endpoints that use the returned middleware, so m's state must be concurrency-safe.
+//
+// The middleware can short-circuit, or call next synchronously with a wrapped writer and a request derived from the
+// supplied request. Preserve its context, for example with r.WithContext(context.WithValue(r.Context(), key, value)):
+// dropping it makes next answer HTTP 500. A call with a saved request after the middleware returned is ignored.
+// The request carries Echo's route pattern and path values, as with WrapHandler.
+func WrapMiddleware(m func(http.Handler) http.Handler) MiddlewareFunc {
+	key := new(wrapInvocationKey)
+	chain := m(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call, ok := r.Context().Value(key).(*wrapInvocation)
+		if !ok {
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+		c := call.ctx
+		if c == nil {
+			return // This request has already finished. Its writer may also be pooled.
+		}
+		c.SetRequest(r)
+		c.SetResponse(NewResponse(w, c.echo.Logger))
+		call.err = call.next(c)
+	}))
+
+	return func(next HandlerFunc) HandlerFunc {
+		return func(c *Context) error {
+			call := &wrapInvocation{ctx: c, next: next}
+			// A saved request must not keep the pooled context, handler or error alive.
+			defer func() { *call = wrapInvocation{} }()
+
+			req := c.Request()
+			req.Pattern = c.Path()
+			for _, p := range c.PathValues() {
+				req.SetPathValue(p.Name, p.Value)
+			}
+			req = req.WithContext(stdContext.WithValue(req.Context(), key, call))
+			chain.ServeHTTP(c.Response(), req)
+			return call.err
+		}
 	}
 }
 

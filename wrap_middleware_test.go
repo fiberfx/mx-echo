@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: © 2026 Jonnify
 // SPDX-FileCopyrightText: © 2015 LabStack LLC and Echo contributors
 
-package httpadapter_test
+package echo_test
 
 import (
 	"context"
@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"code.jonnify.com/mx-echo/v7"
-	"code.jonnify.com/mx-echo/v7/httpadapter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +25,7 @@ func TestEchoWrapMiddleware(t *testing.T) {
 
 	var actualID string
 	var actualPattern string
-	e.Use(httpadapter.WrapMiddleware(func(h http.Handler) http.Handler {
+	e.Use(echo.WrapMiddleware(func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			actualID = r.PathValue("id")
 			actualPattern = r.Pattern
@@ -50,7 +49,7 @@ func TestEchoWrapMiddleware(t *testing.T) {
 
 func ExampleWrapMiddleware() {
 	e := echo.New()
-	e.Use(httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+	e.Use(echo.WrapMiddleware(func(next http.Handler) http.Handler {
 		var count atomic.Int64
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Requests", strconv.FormatInt(count.Add(1), 10))
@@ -73,7 +72,7 @@ func ExampleWrapMiddleware() {
 
 func TestWrapMiddlewareLifetime(t *testing.T) {
 	built := 0
-	wrap := httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+	wrap := echo.WrapMiddleware(func(next http.Handler) http.Handler {
 		built++
 		seen := 0
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -125,7 +124,7 @@ func TestWrapMiddlewareNestedNativeConflict(t *testing.T) {
 	type callerKey struct{}
 	type nameKey struct{}
 	built := 0
-	e.Use(httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+	e.Use(echo.WrapMiddleware(func(next http.Handler) http.Handler {
 		built++
 		seen := 0
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -134,7 +133,7 @@ func TestWrapMiddlewareNestedNativeConflict(t *testing.T) {
 			ctx := context.WithValue(r.Context(), nameKey{}, r.PathValue("name"))
 			next.ServeHTTP(headerWriter{w, "outer"}, r.WithContext(ctx))
 		})
-	}), httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+	}), echo.WrapMiddleware(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			req := r.Clone(r.Context())
 			req.Header.Set("X-Pattern", r.Pattern)
@@ -169,7 +168,7 @@ func TestWrapMiddlewareNestedNativeConflict(t *testing.T) {
 
 func TestWrapMiddlewareBinding(t *testing.T) {
 	var foreign http.Handler
-	httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+	echo.WrapMiddleware(func(next http.Handler) http.Handler {
 		foreign = next
 		return next
 	})
@@ -189,7 +188,7 @@ func TestWrapMiddlewareBinding(t *testing.T) {
 		}, http.StatusInternalServerError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wrap := httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+			wrap := echo.WrapMiddleware(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					tc.serve(next, w, r)
 				})
@@ -217,7 +216,7 @@ func TestWrapMiddlewareReplay(t *testing.T) {
 			var saved http.Handler
 			var req *http.Request
 			var writer http.ResponseWriter
-			wrap := httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+			wrap := echo.WrapMiddleware(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					saved, writer, req = next, w, r
 					next.ServeHTTP(w, r)
@@ -261,7 +260,7 @@ func TestWrapMiddlewareConcurrent(t *testing.T) {
 	const requests = 32
 	var ready, group sync.WaitGroup
 	ready.Add(requests)
-	wrap := httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+	wrap := echo.WrapMiddleware(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := r.URL.Path
 			ctx := context.WithValue(r.Context(), key{}, id)

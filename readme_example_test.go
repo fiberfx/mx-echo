@@ -18,7 +18,6 @@ import (
 	"code.jonnify.com/mx-echo/v7"
 	"code.jonnify.com/mx-echo/v7/bind"
 	"code.jonnify.com/mx-echo/v7/fibervisor"
-	"code.jonnify.com/mx-echo/v7/httpadapter"
 	"code.jonnify.com/mx-echo/v7/middleware"
 	"code.jonnify.com/mx-echo/v7/observe"
 	"code.jonnify.com/mx-echo/v7/observe/stdhttp"
@@ -104,7 +103,7 @@ func readmeCountRequests(next http.Handler) http.Handler {
 // Example_adaptHTTPMiddleware is the body of main in the README's «Adapt HTTP middleware» block.
 func Example_adaptHTTPMiddleware() {
 	e := echo.New()
-	e.Use(httpadapter.WrapMiddleware(readmeCountRequests))
+	e.Use(echo.WrapMiddleware(readmeCountRequests))
 	e.GET("/hello/:name", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "Hello "+c.Param("name"))
 	})

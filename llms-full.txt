@@ -331,11 +331,11 @@ g.FileFS(file string, filesystem fs.FS, m ...MiddlewareFunc) RouteInfo
 
 ## Wrapping stdlib handlers
 
-For an `http.Handler` endpoint, keep `echo.WrapHandler(h)`. For middleware, v7.0.3 and earlier use `echo.WrapMiddleware(m)`. From v7.1.0, import `code.jonnify.com/mx-echo/v7/httpadapter` and call `httpadapter.WrapMiddleware(m)`.
+Use `echo.WrapHandler(h)` for an `http.Handler` endpoint and `echo.WrapMiddleware(m)` for `func(http.Handler) http.Handler` middleware. From v7.1.0 `WrapMiddleware` calls `m` once per wrapper, not once per request; keep the request context when calling `next`.
 
 ```go
 echo.WrapHandler(h http.Handler) echo.HandlerFunc
-httpadapter.WrapMiddleware(m func(http.Handler) http.Handler) echo.MiddlewareFunc
+echo.WrapMiddleware(m func(http.Handler) http.Handler) echo.MiddlewareFunc
 ```
 
 The adapter calls `m` once per wrapper. Shared state must be concurrency-safe. Respond directly or call `next.ServeHTTP(w, r)` synchronously, preserving `r.Context()` when deriving a request. Discarding that context makes `next` return HTTP 500. See the [two-request example](README.md#adapt-http-middleware).

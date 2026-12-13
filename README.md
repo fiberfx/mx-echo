@@ -94,7 +94,6 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7` | Route registration, request context, binding, responses and server lifecycle |
 | `code.jonnify.com/mx-echo/v7/bind` | Convert strings and slices with pure functions, including defaults and typed time options |
 | `code.jonnify.com/mx-echo/v7/server` | Serve any `http.Handler` with a caller-owned cancellation context, listener and shutdown policy, report how the stop ended and own work that outlives a request |
-| `code.jonnify.com/mx-echo/v7/httpadapter` (since v7.1.0) | [Adapt standard HTTP middleware](#adapt-http-middleware) to Echo handlers |
 | `code.jonnify.com/mx-echo/v7/route` (since v7.1.0) | [Inspect routes and build paths](#use-route-metadata) without importing Echo |
 | `code.jonnify.com/mx-echo/v7/route/pattern` | Read a route pattern into its static, parameter and wildcard parts with pure functions |
 | `code.jonnify.com/mx-echo/v7/outcome` | Classify how a request ended and decide the status of an error response with pure functions |
@@ -194,13 +193,13 @@ For an application moving from v5, change Echo imports in handlers, middleware a
 
 ## Changes in v7.1.0
 
-Up to v7.0.3, `echo.WrapMiddleware` adapted HTTP middleware and the route types were defined in `echo`. Both examples below run against v7.1.0. Try one at a time in an empty application module. Save it as `main.go` and run `go run .` there.
+Up to v7.0.3, `echo.WrapMiddleware` built its middleware on every request and the route types were defined only in `echo`. Both examples below run against v7.1.0. Try one at a time in an empty application module. Save it as `main.go` and run `go run .` there.
 
 ### Adapt HTTP middleware
 
-For middleware of type `func(http.Handler) http.Handler`, import `code.jonnify.com/mx-echo/v7/httpadapter` and replace `e.Use(echo.WrapMiddleware(m))` with `e.Use(httpadapter.WrapMiddleware(m))`. Keep `echo.WrapHandler(h)` when the endpoint itself is an `http.Handler`.
+For middleware of type `func(http.Handler) http.Handler`, use `e.Use(echo.WrapMiddleware(m))`. Use `echo.WrapHandler(h)` when the endpoint itself is an `http.Handler`.
 
-The published wrapper calls `m` on every request. The new adapter calls `m` once when you create the wrapper. All routes using that wrapper share the resulting handler, so protect shared state against concurrent access. Keep per-request work inside `ServeHTTP`.
+Up to v7.0.3 the wrapper called `m` on every request. From v7.1.0 it calls `m` once, when you create the wrapper. All routes using that wrapper share the resulting handler, so protect shared state against concurrent access. Keep per-request work inside `ServeHTTP`.
 
 Middleware can respond directly or call `next.ServeHTTP(w, r)` synchronously. Derive any new context from `r.Context()`, for example with `r.WithContext(context.WithValue(r.Context(), key, value))`. Replacing it with `context.Background()` loses the link to the Echo handler. Calling `next` then produces HTTP 500.
 
@@ -215,7 +214,6 @@ import (
 	"sync/atomic"
 
 	"code.jonnify.com/mx-echo/v7"
-	"code.jonnify.com/mx-echo/v7/httpadapter"
 )
 
 func countRequests(next http.Handler) http.Handler {
@@ -228,7 +226,7 @@ func countRequests(next http.Handler) http.Handler {
 
 func main() {
 	e := echo.New()
-	e.Use(httpadapter.WrapMiddleware(countRequests))
+	e.Use(echo.WrapMiddleware(countRequests))
 	e.GET("/hello/:name", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "Hello "+c.Param("name"))
 	})

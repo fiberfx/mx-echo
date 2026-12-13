@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"code.jonnify.com/mx-echo/v7"
-	"code.jonnify.com/mx-echo/v7/httpadapter"
 )
 
 // parentView is what a parent middleware observed through the HTTP request: the values that an endpoint's
@@ -25,7 +24,7 @@ type parentView struct {
 
 // probe returns a middleware that records the path values and the pattern it is given.
 func (v *parentView) probe() echo.MiddlewareFunc {
-	return httpadapter.WrapMiddleware(func(next http.Handler) http.Handler {
+	return echo.WrapMiddleware(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			v.calls++
 			v.name = r.PathValue("name")
