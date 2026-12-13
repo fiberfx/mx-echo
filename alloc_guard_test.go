@@ -11,8 +11,9 @@ import (
 
 // Allocations per routed request, measured on the stand at 70c2771.
 const (
-	staticAllocs = 0 // stand run guard-probe (20261121T083635Z), a493622: "static: 0"
-	paramAllocs  = 0 // stand run guard-probe (20261121T083635Z), a493622: "param: 0"
+	staticAllocs      = 0 // stand run guard-probe (20261121T083635Z), a493622: "static: 0"
+	paramAllocs       = 0 // stand run guard-probe (20261121T083635Z), a493622: "param: 0"
+	constrainedAllocs = 0 // MXB-313 premise P2: regexp.MatchString allocates nothing once warm
 )
 
 // allocSink keeps the violating middleware's allocation on the heap.
@@ -38,6 +39,7 @@ func TestServeHTTPAllocs(t *testing.T) {
 	}{
 		{name: "static", route: "/users/profile", path: "/users/profile", want: staticAllocs},
 		{name: "param", route: "/users/:id/books/:bid", path: "/users/42/books/7", want: paramAllocs},
+		{name: "constrained", route: "/users/{id:[0-9]+}/books/:bid", path: "/users/42/books/7", want: constrainedAllocs},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

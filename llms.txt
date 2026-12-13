@@ -77,6 +77,8 @@ admin := e.Group("/admin", middleware.BasicAuth(basicAuthValidator))
 admin.GET("/stats", getStats)
 ```
 
+`{name}` is `:name`. `{name:expr}` matches one whole, non-empty path segment against the anchored regular expression `expr` (`/users/{id:[0-9]+}`). Priority at each node: literal text, then `{name:expr}` in the order added, then `:name`, then `*`; a failed branch resumes at the next. A brace parameter must end its segment; a bad brace or expression is an `*AddRouteError`.
+
 ### Generic parameter extraction
 
 ```go

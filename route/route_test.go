@@ -474,3 +474,12 @@ func TestPathValues_FirstCapture(t *testing.T) {
 	assert.Equal(t, "", values.GetOr("id", "missing"))
 	assert.Equal(t, "missing", PathValues(nil).GetOr("id", "missing"))
 }
+
+func TestRouteInfoReverseBraceParams(t *testing.T) {
+	ri := Info{Path: "/r/{owner}/c/{sha:[a-f0-9]{4,64}}/notes"}
+	assert.Equal(t, "/r/ada/c/abcd/notes", ri.Reverse("ada", "abcd"))
+	// a missing value leaves the :name placeholder, as for :name
+	assert.Equal(t, "/r/ada/c/:sha/notes", ri.Reverse("ada"))
+	// the braces of the quantifier are not left behind in the path
+	assert.NotContains(t, ri.Reverse("ada", "abcd"), "}")
+}

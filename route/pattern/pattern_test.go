@@ -22,6 +22,10 @@ func anyPart(value string) pattern.Part {
 	return pattern.Part{Kind: pattern.Any, Value: value}
 }
 
+func constrained(name, expr string) pattern.Part {
+	return pattern.Part{Kind: pattern.Param, Value: name, Expr: expr}
+}
+
 // grammar is the route pattern grammar as the root's scanner read it before the move. The rows marked "root" are the
 // patterns the root's route_syntax_test.go registers or reverses.
 var grammar = []struct {
@@ -61,6 +65,24 @@ var grammar = []struct {
 	{"not an inline verb: the name holds a colon (root)", `/s/:a:b\:v`, []pattern.Part{static("/s/"), param(`a:b\:v`)}},
 	{"not an inline verb: the name holds the wildcard", `/:a*b\:v`, []pattern.Part{static("/"), param(`a*b\:v`)}},
 	{"a colon inside a param name", "/:a:b", []pattern.Part{static("/"), param("a:b")}},
+	{"a brace param", "/u/{id}", []pattern.Part{static("/u/"), param("id")}},
+	{"a brace param then static text", "/u/{id}/books", []pattern.Part{static("/u/"), param("id"), static("/books")}},
+	{"a constrained param", "/u/{id:[0-9]+}", []pattern.Part{static("/u/"), constrained("id", "[0-9]+")}},
+	{"a quantifier brace stays in the expression", "/c/{sha:[a-f0-9]{4,64}}/notes", []pattern.Part{static("/c/"), constrained("sha", "[a-f0-9]{4,64}"), static("/notes")}},
+	{"a slash and a brace in a class stay in the expression", "/o/{file:[^/}]*}", []pattern.Part{static("/o/"), constrained("file", "[^/}]*")}},
+	{"an escaped brace stays in the expression", `/x/{a:b\}c}`, []pattern.Part{static("/x/"), constrained("a", `b\}c`)}},
+	{"the first colon ends the name", "/{type:^(issues|pulls)$}/:index", []pattern.Part{static("/"), constrained("type", "^(issues|pulls)$"), static("/"), param("index")}},
+	{"an expression may hold a colon", "/{a:x:y}", []pattern.Part{static("/"), constrained("a", "x:y")}},
+	{"static text before a brace param", "/@{scope}", []pattern.Part{static("/@"), param("scope")}},
+	{"text after a brace param in its segment", "/{a}.{b:[a-z]+}", []pattern.Part{static("/"), param("a"), static("."), constrained("b", "[a-z]+")}},
+	{"a colon param after a brace param", "/{a}:b", []pattern.Part{static("/"), param("a"), param("b")}},
+	{"an escaped colon after a brace param", `/{a}\:verb`, []pattern.Part{static("/"), param("a"), static(":"), static("verb")}},
+	{"a brace in a colon param name", "/:a{b}", []pattern.Part{static("/"), param("a{b}")}},
+	{"an unclosed brace is static", "/{x/y", []pattern.Part{static("/"), static("{x/y")}},
+	{"an empty brace is static", "/{}/y", []pattern.Part{static("/"), static("{}"), static("/y")}},
+	{"a brace without a name is static", "/{:x}", []pattern.Part{static("/"), static("{:x}")}},
+	{"a brace with an empty expression is static", "/{x:}", []pattern.Part{static("/"), static("{x:}")}},
+	{"a closing brace alone is static", "/a}b", []pattern.Part{static("/a}b")}},
 }
 
 func show(parts []pattern.Part) string {
@@ -80,6 +102,9 @@ func show(parts []pattern.Part) string {
 			out += fmt.Sprintf("Kind(%d)", part.Kind)
 		}
 		out += fmt.Sprintf(" %q", part.Value)
+		if part.Expr != "" {
+			out += fmt.Sprintf(" expr %q", part.Expr)
+		}
 	}
 	return out + "]"
 }
@@ -133,6 +158,9 @@ func TestWalkViolation(t *testing.T) {
 		{"an inline verb kept in the param name", `/:name\:cancel`, []pattern.Part{static("/"), param(`name\:cancel`)}},
 		{"a part too few", "/users/:id", []pattern.Part{static("/users/")}},
 		{"a part too many", "", []pattern.Part{static("")}},
+		{"a brace param read as static", "/u/{id}", []pattern.Part{static("/u/{id}")}},
+		{"an expression lost", "/u/{id:[0-9]+}", []pattern.Part{static("/u/"), param("id")}},
+		{"a quantifier brace closing the param", "/c/{sha:[a-f]{4}}", []pattern.Part{static("/c/"), constrained("sha", "[a-f]{4"), static("}")}},
 	}
 	for _, row := range violations {
 		if checkWalk(row.path, row.want) == nil {

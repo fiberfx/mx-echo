@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: © 2015 LabStack LLC and Echo contributors
 
-// Package pattern reads a route pattern into its parts: literal text, :name
-// parameters and the * wildcard. It needs no router and no server.
+// Package pattern reads a route pattern into its parts: literal text, :name, {name} and {name:expr} parameters and
+// the * wildcard. It needs no router and no server.
 package pattern
+
+import "strings"
 
 // Kind says what one part of a route pattern matches. The zero value is Static.
 type Kind uint8
@@ -11,7 +13,7 @@ type Kind uint8
 // The Kind values, one for each kind of part a pattern has.
 const (
 	Static Kind = iota // literal text
-	Param              // one path segment, written :name
+	Param              // one path segment, written :name, {name} or {name:expr}
 	Any                // the rest of the path, written *
 )
 
@@ -19,9 +21,18 @@ const (
 // the wildcard's text. A backslash before a colon makes the colon static. After
 // a parameter name it starts an inline verb (`/:name\:cancel`) when the rest of
 // that path segment is static.
+//
+// A brace parameter, {name} or {name:expr}, ends at its closing brace, so
+// literal text or another parameter may follow it in the same segment. Expr
+// holds the expression of {name:expr}, a regular expression that the router
+// compiles; it is empty for :name, {name} and *. Inside the braces a backslash
+// escapes the next byte, and the braces of a [...] class or of a {m,n}
+// quantifier do not close the parameter. A brace that does not close, holds no
+// name, or holds an empty expression is read as Static text.
 type Part struct {
 	Kind  Kind
 	Value string
+	Expr  string
 }
 
 // Parse returns the parts of path. An empty path has none.
@@ -39,6 +50,19 @@ func Walk(path string, emit func(Part)) {
 		if isEscapedColon(path, i) {
 			emit(Part{Kind: Static, Value: ":"})
 			i += 2
+		} else if path[i] == '{' {
+			end := braceEnd(path, i)
+			if end < 0 {
+				emit(Part{Kind: Static, Value: path[i:]}) // a brace that does not close
+				return
+			}
+			name, expr, constrained := strings.Cut(path[i+1:end], ":")
+			if name == "" || constrained && expr == "" {
+				emit(Part{Kind: Static, Value: path[i : end+1]})
+			} else {
+				emit(Part{Kind: Param, Value: name, Expr: expr})
+			}
+			i = end + 1
 		} else if path[i] == ':' {
 			start := i + 1
 			i = start
@@ -68,12 +92,40 @@ func Walk(path string, emit func(Part)) {
 			emit(Part{Kind: Any, Value: path[start:i]})
 		} else {
 			start := i
-			for i < len(path) && path[i] != ':' && path[i] != '*' && !isEscapedColon(path, i) {
+			for i < len(path) && path[i] != ':' && path[i] != '*' && path[i] != '{' && !isEscapedColon(path, i) {
 				i++
 			}
 			emit(Part{Kind: Static, Value: path[start:i]})
 		}
 	}
+}
+
+// braceEnd returns the index of the brace that closes the one at start, or -1 if none does. A backslash escapes the
+// next byte, and braces inside a [...] class or of a {m,n} quantifier do not close the parameter.
+func braceEnd(path string, start int) int {
+	depth, inClass := 1, false
+	for i := start + 1; i < len(path); i++ {
+		switch path[i] {
+		case '\\':
+			i++
+		case '[':
+			inClass = true
+		case ']':
+			inClass = false
+		case '{':
+			if !inClass {
+				depth++
+			}
+		case '}':
+			if !inClass {
+				depth--
+				if depth == 0 {
+					return i
+				}
+			}
+		}
+	}
+	return -1
 }
 
 func isEscapedColon(path string, i int) bool {

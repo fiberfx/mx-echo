@@ -216,6 +216,8 @@ func (e *Echo) Router() Router
 func NewConcurrentRouter(r Router) Router
 ```
 
+`DefaultRouter` reads `:name` and `{name}` as a parameter of one path segment (a terminal one takes the rest of the path unless `RouterConfig.ParamsMatchOneSegment` is set), `{name:expr}` as one whole, non-empty segment matched against the regular expression `expr`, anchored at both ends and compiled by `Add`, and `*` as the rest of the path. At each node it tries literal text, then the `{name:expr}` children in the order they were added, then `:name`, then `*`, and resumes at the next of them when a branch fails. A brace parameter must end its segment. `Add` returns an `*AddRouteError` for a brace that does not close or holds no name, for an expression that does not compile, and for a brace parameter followed by more text in its segment.
+
 ## RouteInfo
 
 From v7.1.0, import `code.jonnify.com/mx-echo/v7/route` for [route metadata](README.md#use-route-metadata) without importing the server. `echo.RouteInfo` is an alias for `route.Info`. Reflection reports the name `Info` and package path `code.jonnify.com/mx-echo/v7/route`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` refer to the same names in `route`. Up to v7.0.3 these types were defined in `echo`. Registration still uses `echo.Route`.

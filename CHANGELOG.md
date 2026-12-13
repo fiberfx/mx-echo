@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `code.jonnify.com/mx-echo/v7`: Added: `DefaultRouter` routes `{name}`, the same as `:name`, and `{name:expr}`, which matches one whole, non-empty path segment against the anchored regular expression `expr`, compiled when the route is added; at a node, literal text wins, then `{name:expr}` routes in the order added, then `:name`, then `*`, and a failed branch resumes at the next. `pattern.Part` gains `Expr`. A brace parameter must end its segment (several in one segment are not routed yet), and a bad brace or expression is an `*AddRouteError`. A route path that holds `{` now means a parameter.
+
 ## MX Echo v7.1.1 — 2026-12-13
 
 Examples and release tooling only: no API or behaviour changes. Each module's examples live beside its package, so `go test` runs them and `go doc` shows them.

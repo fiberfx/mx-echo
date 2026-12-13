@@ -51,6 +51,8 @@ func main() {
 
 Run the program with `go run .`. A request to `http://localhost:8080/hello/Ada` returns `Hello, Ada!`. Pre-routing middleware registered with `e.Pre` runs before the router. Once a route matches, Echo calls its middleware and handler. Returned errors go to `HTTPErrorHandler`. Handlers have the signature `func(*echo.Context) error`, and `Context` is a concrete struct.
 
+**Path parameters.** `:name` and `{name}` capture a path segment, and `*` captures the rest of the path. `{name:expr}` captures one whole, non-empty segment that matches the regular expression `expr`, which is anchored at both ends and compiled when the route is added: `/users/{id:[0-9]+}` matches `/users/42` and not `/users/ada`. At each point of the path the router tries literal text first, then `{name:expr}` routes in the order they were added, then `:name` and `{name}`, then `*`, and it moves on to the next of them when a branch fails. `c.Param`, `Routes()`, `Reverse`, 405 and automatic `HEAD` treat all of them alike. A brace parameter must end its segment. A brace that does not close or holds no name, or an expression that does not compile, makes `AddRoute` return an `*AddRouteError`, and makes `GET` and the other route methods panic.
+
 ## Compose a handler without the framework root
 
 This example uses the standalone packages. The caller supplies a context for shutdown. The request handler uses the same integer conversion as an Echo handler.

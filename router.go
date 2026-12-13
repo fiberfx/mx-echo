@@ -8,7 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
+	"regexp"
 	"strings"
 
 	"code.jonnify.com/mx-echo/v7/route/pattern"
@@ -61,6 +61,18 @@ const (
 // DefaultRouter is the registry of all registered routes for an `Echo` instance for
 // request matching and URL path parameter parsing.
 // Note: DefaultRouter is not coroutine-safe. Do not Add/Remove routes after HTTP server has been started with Echo.
+//
+// A route path holds literal text and parameters:
+//   - :name and {name} match a path segment, which may be empty when the route goes on after it; a parameter that
+//     ends the route takes the rest of the path unless RouterConfig.ParamsMatchOneSegment is set.
+//   - {name:expr} matches one whole, non-empty path segment against the regular expression expr, anchored at both
+//     ends and compiled once by Add. A slash in a [...] class of expr matches nothing, because a segment holds none.
+//   - * matches the rest of the path.
+//
+// At each node a request tries the literal text first, then the {name:expr} parameters in the order they were added,
+// then :name and {name}, then *. When a branch fails, routing resumes at the next of them. A brace parameter must end
+// its path segment. Add returns an *AddRouteError for a brace that does not close or holds no name, for an expr that
+// does not compile, and for a brace parameter followed by more text in its segment.
 type DefaultRouter struct {
 	tree                    *node
 	notFoundHandler         HandlerFunc
@@ -181,24 +193,33 @@ type node struct {
 	// scLabels holds the first byte (label) of each staticChildren entry in the
 	// same order. Scanning this contiguous byte slice during routing is more
 	// cache-friendly than dereferencing each *node to read its label.
-	scLabels      []byte
-	paramsCount   int
-	kind          kind
-	label         byte
-	isLeaf        bool
-	isHandler     bool
-	hasColonChild bool
+	scLabels []byte
+	// patternChildren are the {name:expr} children, tried in the order they were added, after the static children
+	// and before paramChild. Each matches one path segment against re.
+	patternChildren children
+	re              *regexp.Regexp // a pattern node's ^(?:expr)$
+	expr            string         // a pattern node's expression, its key among its siblings
+	patternIndex    int            // a pattern node's index in its parent's patternChildren
+	paramsCount     int
+	kind            kind
+	label           byte
+	isLeaf          bool
+	isHandler       bool
+	hasColonChild   bool
 }
 
 type kind uint8
 
+// The node kinds in the order a request tries them. Backtracking moves from a kind to the next one.
 const (
 	staticKind kind = iota
+	patternKind
 	paramKind
 	anyKind
 
-	paramLabel = byte(':')
-	anyLabel   = byte('*')
+	paramLabel   = byte(':')
+	patternLabel = byte('{') // never in a static prefix: Add refuses a route whose static text holds a brace
+	anyLabel     = byte('*')
 )
 
 type routeMethod struct {
@@ -403,7 +424,7 @@ func (r *DefaultRouter) Remove(method string, path string) error {
 	}
 
 	path = normalizePathSlash(path)
-	treePath, paramMarkers := routeTreePath(pattern.Parse(path))
+	treePath, markers := routeTreePath(pattern.Parse(path))
 
 	var nodeToRemove *node
 	search := treePath
@@ -419,7 +440,7 @@ func (r *DefaultRouter) Remove(method string, path string) error {
 			break
 		}
 
-		currentNode = currentNode.findChildWithLabel(search[0], slices.Contains(paramMarkers, searchOffset))
+		currentNode = currentNode.findChildWithLabel(search[0], markerAt(markers, searchOffset))
 		if currentNode == nil {
 			break
 		}
@@ -473,6 +494,11 @@ func (r *DefaultRouter) Remove(method string, path string) error {
 				parent.scLabels = append(parent.scLabels[:index], parent.scLabels[index+1:]...)
 				if current.label == ':' {
 					parent.hasColonChild = false
+				}
+			case patternKind:
+				parent.patternChildren = append(parent.patternChildren[:current.patternIndex], parent.patternChildren[current.patternIndex+1:]...)
+				for i, c := range parent.patternChildren {
+					c.patternIndex = i
 				}
 			case paramKind:
 				parent.paramChild = nil
@@ -529,6 +555,15 @@ func (r *DefaultRouter) Add(route Route) (RouteInfo, error) {
 	method := route.Method
 	path := normalizePathSlash(route.Path)
 
+	parts := pattern.Parse(path)
+	if err := checkParts(parts); err != nil {
+		return RouteInfo{}, newAddRouteError(route, err)
+	}
+	treePath, markers := routeTreePath(parts)
+	if err := compileMarkers(markers); err != nil {
+		return RouteInfo{}, newAddRouteError(route, err)
+	}
+
 	h := applyMiddleware(route.Handler, route.Middlewares...)
 	if !allowOverwritingRoute {
 		for _, rr := range r.routes {
@@ -542,7 +577,6 @@ func (r *DefaultRouter) Add(route Route) (RouteInfo, error) {
 		headH = wrapHeadHandler(h)
 	}
 
-	parts := pattern.Parse(path)
 	var paramNames []string
 	for _, part := range parts {
 		if part.Kind == pattern.Param {
@@ -560,7 +594,6 @@ func (r *DefaultRouter) Add(route Route) (RouteInfo, error) {
 		wrappedHeadHandler: headH,
 	}
 	partial := routeMethod{RouteInfo: &RouteInfo{Method: method}}
-	treePath, paramMarkers := routeTreePath(parts)
 	pathEnd := 0
 addParts:
 	for i, part := range parts {
@@ -568,20 +601,24 @@ addParts:
 		case pattern.Static:
 			pathEnd += len(part.Value)
 			if i == len(parts)-1 {
-				r.insert(staticKind, treePath[:pathEnd], method, rm, paramMarkers)
+				r.insert(staticKind, treePath[:pathEnd], method, rm, markers)
 			}
 		case pattern.Param:
-			r.insert(staticKind, treePath[:pathEnd], method, partial, paramMarkers)
+			t := paramKind
+			if part.Expr != "" {
+				t = patternKind
+			}
+			r.insert(staticKind, treePath[:pathEnd], method, partial, markers)
 			pathEnd++
 			if i == len(parts)-1 {
-				r.insert(paramKind, treePath[:pathEnd], method, rm, paramMarkers)
+				r.insert(t, treePath[:pathEnd], method, rm, markers)
 			} else {
-				r.insert(paramKind, treePath[:pathEnd], method, partial, paramMarkers)
+				r.insert(t, treePath[:pathEnd], method, partial, markers)
 			}
 		case pattern.Any:
-			r.insert(staticKind, treePath[:pathEnd], method, partial, paramMarkers)
+			r.insert(staticKind, treePath[:pathEnd], method, partial, markers)
 			pathEnd++
-			r.insert(anyKind, treePath[:pathEnd], method, rm, paramMarkers)
+			r.insert(anyKind, treePath[:pathEnd], method, rm, markers)
 			break addParts
 		}
 	}
@@ -610,7 +647,7 @@ func (r *DefaultRouter) storeRouteInfo(ri RouteInfo) {
 	r.routes = append(r.routes, ri)
 }
 
-func (r *DefaultRouter) insert(t kind, path string, method string, ri routeMethod, paramMarkers []int) {
+func (r *DefaultRouter) insert(t kind, path string, method string, ri routeMethod, markers []treeMarker) {
 	if len(ri.Parameters) > r.maxPathParamsLength {
 		r.maxPathParamsLength = len(ri.Parameters)
 	}
@@ -654,11 +691,15 @@ func (r *DefaultRouter) insert(t kind, path string, method string, ri routeMetho
 				currentNode.methods,
 				currentNode.paramsCount,
 				currentNode.originalPath,
+				currentNode.patternChildren,
 				currentNode.paramChild,
 				currentNode.anyChild,
 			)
 			// Update parent path for all children to new node
 			for _, child := range currentNode.staticChildren {
+				child.parent = n
+			}
+			for _, child := range currentNode.patternChildren {
 				child.parent = n
 			}
 			if currentNode.paramChild != nil {
@@ -674,6 +715,7 @@ func (r *DefaultRouter) insert(t kind, path string, method string, ri routeMetho
 			currentNode.prefix = currentNode.prefix[:lcpLen]
 			currentNode.staticChildren = nil
 			currentNode.scLabels = nil
+			currentNode.patternChildren = nil
 			currentNode.methods = new(routeMethods)
 			currentNode.originalPath = ""
 			currentNode.paramsCount = 0
@@ -695,7 +737,7 @@ func (r *DefaultRouter) insert(t kind, path string, method string, ri routeMetho
 				}
 			} else {
 				// Create child node
-				n = newNode(t, search[lcpLen:], currentNode, nil, new(routeMethods), 0, ri.Path, nil, nil)
+				n = newNode(t, search[lcpLen:], currentNode, nil, new(routeMethods), 0, ri.Path, nil, nil, nil)
 				if ri.handler != nil {
 					n.setHandler(method, &ri)
 					n.paramsCount = len(ri.Parameters)
@@ -707,14 +749,15 @@ func (r *DefaultRouter) insert(t kind, path string, method string, ri routeMetho
 		} else if lcpLen < searchLen {
 			searchOffset += lcpLen
 			search = search[lcpLen:]
-			c := currentNode.findChildWithLabel(search[0], slices.Contains(paramMarkers, searchOffset))
+			marker := markerAt(markers, searchOffset)
+			c := currentNode.findChildWithLabel(search[0], marker)
 			if c != nil {
 				// Go deeper
 				currentNode = c
 				continue
 			}
 			// Create child node
-			n := newNode(t, search, currentNode, nil, new(routeMethods), 0, ri.Path, nil, nil)
+			n := newNode(t, search, currentNode, nil, new(routeMethods), 0, ri.Path, nil, nil, nil)
 			if ri.handler != nil {
 				n.setHandler(method, &ri)
 				n.paramsCount = len(ri.Parameters)
@@ -722,6 +765,10 @@ func (r *DefaultRouter) insert(t kind, path string, method string, ri routeMetho
 			switch t {
 			case staticKind:
 				currentNode.addStaticChild(n)
+			case patternKind:
+				// Add inserts a pattern node on its own (the path ends at its marker), so the marker is the node's
+				n.expr, n.re = marker.expr, marker.re
+				currentNode.addPatternChild(n)
 			case paramKind:
 				currentNode.paramChild = n
 			case anyKind:
@@ -748,6 +795,7 @@ func newNode(
 	mh *routeMethods,
 	paramsCount int,
 	ppath string,
+	patternChildren children,
 	paramChildren,
 	anyChildren *node,
 ) *node {
@@ -759,30 +807,63 @@ func newNode(
 		}
 	}
 	return &node{
-		kind:           t,
-		label:          pre[0],
-		prefix:         pre,
-		parent:         p,
-		staticChildren: sc,
-		scLabels:       scLabels,
-		originalPath:   ppath,
-		paramsCount:    paramsCount,
-		methods:        mh,
-		paramChild:     paramChildren,
-		anyChild:       anyChildren,
+		kind:            t,
+		label:           pre[0],
+		prefix:          pre,
+		parent:          p,
+		staticChildren:  sc,
+		scLabels:        scLabels,
+		originalPath:    ppath,
+		paramsCount:     paramsCount,
+		methods:         mh,
+		patternChildren: patternChildren,
+		paramChild:      paramChildren,
+		anyChild:        anyChildren,
 		// len() (not == nil) so an empty-but-non-nil sc — e.g. a slice from a
 		// prior Remove that was spliced down to length 0 — is still treated as
 		// no children, matching refreshLeaf.
-		isLeaf:    len(sc) == 0 && paramChildren == nil && anyChildren == nil,
+		isLeaf:    len(sc) == 0 && len(patternChildren) == 0 && paramChildren == nil && anyChildren == nil,
 		isHandler: mh.isHandler(),
 	}
 }
 
 // refreshLeaf recomputes whether the node is a leaf (has no children of any
-// kind). len() is used for staticChildren so it stays correct whether the slice
-// is nil or an emptied-but-non-nil slice left behind after a removal.
+// kind). len() is used for staticChildren and patternChildren so it stays correct
+// whether the slice is nil or an emptied-but-non-nil slice left behind after a removal.
 func (n *node) refreshLeaf() {
-	n.isLeaf = len(n.staticChildren) == 0 && n.paramChild == nil && n.anyChild == nil
+	n.isLeaf = len(n.staticChildren) == 0 && len(n.patternChildren) == 0 && n.paramChild == nil && n.anyChild == nil
+}
+
+func (n *node) addPatternChild(c *node) {
+	c.patternIndex = len(n.patternChildren)
+	n.patternChildren = append(n.patternChildren, c)
+}
+
+func (n *node) findPatternChild(expr string) *node {
+	for _, c := range n.patternChildren {
+		if c.expr == expr {
+			return c
+		}
+	}
+	return nil
+}
+
+// matchPattern returns the first pattern child, from index from on, whose regexp matches the path segment that starts
+// search, and the length of that segment. A segment ends before the next slash and is never empty.
+func (n *node) matchPattern(search string, from int) (*node, int) {
+	end := strings.IndexByte(search, '/')
+	if end < 0 {
+		end = len(search)
+	}
+	if end == 0 {
+		return nil, 0
+	}
+	for _, c := range n.patternChildren[from:] {
+		if c.re.MatchString(search[:end]) {
+			return c, end
+		}
+	}
+	return nil, 0
 }
 
 func (n *node) addStaticChild(c *node) {
@@ -850,8 +931,12 @@ func (n *node) findStaticChild(l byte) *node {
 	return nil
 }
 
-func (n *node) findChildWithLabel(l byte, isParamMarker bool) *node {
-	if isParamMarker {
+// findChildWithLabel returns the child for the tree path byte l, or for marker when a parameter sits there.
+func (n *node) findChildWithLabel(l byte, marker *treeMarker) *node {
+	if marker != nil {
+		if marker.expr != "" {
+			return n.findPatternChild(marker.expr)
+		}
 		return n.paramChild
 	}
 	if c := n.findStaticChild(l); c != nil {
@@ -953,12 +1038,14 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 		search      = path
 		searchIndex = 0
 		paramIndex  int // Param counter
+		patternFrom int // the first pattern child of currentNode still to try
 	)
 
 	// Backtracking is needed when a dead end (leaf node) is reached in the router tree.
 	// To backtrack the current node will be changed to the parent node and the next kind for the
-	// router logic will be returned based on fromKind or kind of the dead end node (static > param > any).
-	// For example if there is no static node match we should check parent next sibling by kind (param).
+	// router logic will be returned based on fromKind or kind of the dead end node (static > pattern > param > any).
+	// For example if there is no static node match we should check parent next sibling by kind (pattern).
+	// From a pattern node the next kind is the pattern kind again, from its next sibling on.
 	// Backtracking itself does not check if there is a next sibling, this is done by the router logic.
 	backtrackToNextNodeKind := func(fromKind kind) (nextNodeKind kind, valid bool) {
 		previous := currentNode
@@ -966,10 +1053,15 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 		valid = currentNode != nil
 
 		// Next node type by priority
-		if previous.kind == anyKind {
+		switch previous.kind {
+		case anyKind:
 			nextNodeKind = staticKind
-		} else {
+		case patternKind:
+			nextNodeKind = patternKind
+			patternFrom = previous.patternIndex + 1
+		default:
 			nextNodeKind = previous.kind + 1
+			patternFrom = 0
 		}
 
 		if fromKind == staticKind {
@@ -982,7 +1074,7 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 			searchIndex -= len(previous.prefix)
 		} else {
 			paramIndex--
-			// param/any node prefixes are a single marker byte, so restore searchIndex
+			// pattern/param/any node prefixes are a single marker byte, so restore searchIndex
 			// from the value stored for that param instead
 			searchIndex -= len(pathValues[paramIndex].Value)
 			pathValues[paramIndex].Value = ""
@@ -992,9 +1084,9 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 	}
 
 	// Router tree is implemented by longest common prefix array (LCP array) https://en.wikipedia.org/wiki/LCP_array
-	// Tree search is implemented as for loop where one loop iteration is divided into 3 separate blocks
-	// Each of these blocks checks specific kind of node (static/param/any). Order of blocks reflex their priority in routing.
-	// Search order/priority is: static > param > any.
+	// Tree search is implemented as for loop where one loop iteration is divided into 4 separate blocks
+	// Each of these blocks checks specific kind of node (static/pattern/param/any). Order of blocks reflex their priority in routing.
+	// Search order/priority is: static > pattern > param > any.
 	//
 	// Note: backtracking in tree is implemented by replacing/switching currentNode to previous node
 	// and hoping to (goto statement) next block by priority to check if it is the match.
@@ -1017,8 +1109,8 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 			nk, ok := backtrackToNextNodeKind(staticKind)
 			if !ok {
 				break // No other possibilities on the decision path, handler will be whatever context is reset to.
-			} else if nk == paramKind {
-				goto Param
+			} else if nk == patternKind {
+				goto Pattern
 				// NOTE: this case (backtracking from static node to previous any node) can not happen by current any matching logic. Any node is end of search currently
 				//} else if nk == anyKind {
 				//	goto Any
@@ -1058,8 +1150,21 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 				continue
 			}
 		}
+		patternFrom = 0
 
-	Param:
+	Pattern:
+		// Pattern nodes, in order: each matches the next path segment against its regexp
+		if patternFrom < len(currentNode.patternChildren) {
+			if child, end := currentNode.matchPattern(search, patternFrom); child != nil {
+				currentNode = child
+				pathValues[paramIndex].Value = search[:end]
+				paramIndex++
+				search = search[end:]
+				searchIndex += end
+				continue
+			}
+		}
+
 		// Param node
 		if child := currentNode.paramChild; search != "" && child != nil {
 			currentNode = child
@@ -1114,11 +1219,12 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 	Backtracked:
 		if !ok {
 			break // No other possibilities on the decision path
-		} else if nk == paramKind {
+		} else if nk == patternKind {
+			// back from a static child of a param node, which has no pattern children, or from a pattern node
 			if currentNode.hasColonChild && search != "" && search[0] == ':' {
 				goto InlineVerbSplit
 			}
-			goto Param
+			goto Pattern
 		} else if nk == anyKind {
 			goto Any
 		} else if hasPendingInlineVerbSplit(currentNode, path, searchIndex, paramIndex, pathValues) {

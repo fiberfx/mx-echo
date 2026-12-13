@@ -50,6 +50,14 @@ func BenchmarkServeHTTP_Param(b *testing.B) {
 	benchServe(b, e, req)
 }
 
+// BenchmarkServeHTTP_Constrained is BenchmarkServeHTTP_Param with its first parameter matched by a regexp.
+func BenchmarkServeHTTP_Constrained(b *testing.B) {
+	e := New()
+	e.GET("/users/{id:[0-9]+}/books/:bid", func(c *Context) error { return c.NoContent(http.StatusOK) })
+	req := httptest.NewRequest(http.MethodGet, "/users/42/books/7", nil)
+	benchServe(b, e, req)
+}
+
 // benchObserved is the request of BenchmarkServeHTTP_Static or _Param with Config.Observer on and a sink that
 // keeps nothing, so that the difference between the two is the observer's cost per request.
 func benchObserved(b *testing.B, route, path string) {
