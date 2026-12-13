@@ -218,7 +218,7 @@ func NewConcurrentRouter(r Router) Router
 
 ## RouteInfo
 
-In this development checkout, import `code.jonnify.com/mx-echo/v7/route` for [route metadata](README.md#use-route-metadata) without importing the server. `echo.RouteInfo` is an alias for `route.Info`. Reflection reports the name `Info` and package path `code.jonnify.com/mx-echo/v7/route`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` refer to the same names in `route`. The published version pinned in the README defines these types in `echo`. Registration still uses `echo.Route`.
+From v7.1.0, import `code.jonnify.com/mx-echo/v7/route` for [route metadata](README.md#use-route-metadata) without importing the server. `echo.RouteInfo` is an alias for `route.Info`. Reflection reports the name `Info` and package path `code.jonnify.com/mx-echo/v7/route`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` refer to the same names in `route`. Up to v7.0.3 these types were defined in `echo`. Registration still uses `echo.Route`.
 
 ```go
 type Info struct {
@@ -319,7 +319,7 @@ g.FileFS(file string, filesystem fs.FS, m ...MiddlewareFunc) RouteInfo
 | KeyAuth | Key-based authentication |
 | MethodOverride | HTTP method override |
 | Proxy | Reverse proxy |
-| RateLimiter | Rate limiting through a `RateLimiterStore`; in this development checkout the memory store is `ratemem.NewRateLimiterMemoryStore` from `code.jonnify.com/mx-echo/middleware/ratemem/v7` |
+| RateLimiter | Rate limiting through a `RateLimiterStore`; the memory store is `ratemem.NewRateLimiterMemoryStore` from `code.jonnify.com/mx-echo/middleware/ratemem/v7` |
 | Recover | Panic recovery |
 | Redirect | HTTP redirect |
 | RequestID | Request ID header |
@@ -331,7 +331,7 @@ g.FileFS(file string, filesystem fs.FS, m ...MiddlewareFunc) RouteInfo
 
 ## Wrapping stdlib handlers
 
-For an `http.Handler` endpoint, keep `echo.WrapHandler(h)`. For middleware, the published version pinned in the README uses `echo.WrapMiddleware(m)`. In this development checkout, import `code.jonnify.com/mx-echo/v7/httpadapter` and call `httpadapter.WrapMiddleware(m)`.
+For an `http.Handler` endpoint, keep `echo.WrapHandler(h)`. For middleware, v7.0.3 and earlier use `echo.WrapMiddleware(m)`. From v7.1.0, import `code.jonnify.com/mx-echo/v7/httpadapter` and call `httpadapter.WrapMiddleware(m)`.
 
 ```go
 echo.WrapHandler(h http.Handler) echo.HandlerFunc

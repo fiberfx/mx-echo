@@ -1,6 +1,6 @@
 # ecd
 
-The MX Echo v7 development checkout has three ECD packages in the root module. The `ecd/` directory itself has no Go package.
+The MX Echo v7 root module has three ECD packages. The `ecd/` directory itself has no Go package.
 
 | Package | Use |
 | --- | --- |
@@ -12,7 +12,7 @@ The other paths in `ecd/paths.tsv` are planned. The audit package and the separa
 
 ## Store a classified field
 
-Import `code.jonnify.com/mx-echo/v7/ecd/redact` in this checkout. From the repository root, run the
+Import `code.jonnify.com/mx-echo/v7/ecd/redact` (since v7.1.0). From the repository root, run the
 [rotation example](redact/example_test.go) with Go 1.27.4.
 
 ```sh
