@@ -8,7 +8,9 @@
 #
 # Sources, one line each (a leading v is ignored when comparing, the value is printed as found):
 #   version.go   the Version constant of ROOT
-#   go.mod       every go.mod below ROOT (not ROOT/go.mod) that requires the root module: the version it requires; a
+#   go.mod       every go.mod below ROOT (not ROOT/go.mod) of a released module (path under code.jonnify.com/mx-echo/)
+#                that requires the root module: the version it requires; an example or other unreleased module is
+#                listed and skipped, so it moves to a release only after that release is published; a
 #                pseudo-version built above the release (vX.Y.(Z+1)-0.<14 digits>-<12 hex> above X.Y.Z), the commit after
 #                the release that the registry publishes, agrees too; any other version differs
 #   shell        DIR/tools/mx-echo.pin, and every `<!-- mx-echo-label: vX.Y.Z -->` line in DIR/public/content/**/*.md
@@ -93,6 +95,13 @@ while IFS= read -r f; do
 		printf '%s: does not require the root (not a source)\n' "$name"
 		continue
 	fi
+	path=$(awk '$1 == "module" { print $2; exit }' "$f" | tr -d '"')
+	case $path in
+	"${rootmod%/v*}"/*) ;;
+	*)
+		printf '%s: %s is not released here (not a source, requires %s)\n' "$name" "$path" "$got"
+		continue ;;
+	esac
 	printf '%s: %s\n' "$name" "$got"
 	if [ "${got#v}" != "$want" ] && [ "$(pseudo_base "${got#v}")" != "$want" ]; then
 		mismatch "$name" "$got"

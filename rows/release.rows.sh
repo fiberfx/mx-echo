@@ -160,7 +160,7 @@ row_changelog() {
 			else if (r[i] != "." && index($0, r[i] "/") == 1 && length(r[i]) > len) { best = i; len = length(r[i]) }
 		  }
 		  if (best) seen[mp[best]] = 1 }
-		END { for (m in seen) print m }' | LC_ALL=C sort >"$tmp/changed"
+		END { for (m in seen) print m }' | grep "^$fibermods/" | LC_ALL=C sort >"$tmp/changed" # unreleased modules (examples) need no line
 	git show "$sha:CHANGELOG.md" >"$tmp/changelog" 2>/dev/null || { note "no CHANGELOG.md at $sha"; return 1; }
 	nre=$(printf '%s' "$n" | sed 's/\./[.]/g')
 	if ! awk -v re="^## .*v$nre([^0-9]|\$)" '
