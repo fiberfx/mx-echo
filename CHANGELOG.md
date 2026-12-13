@@ -1,5 +1,13 @@
 # Changelog
 
+## MX Echo v7.1.1 — 2026-12-13
+
+Examples and release tooling only: no API or behaviour changes. Each module's examples live beside its package, so `go test` runs them and `go doc` shows them.
+
+- `code.jonnify.com/mx-echo/v7`: Added: runnable examples for `ecd/problem` (`Lookup`, `NewError` and its refusal). Changed: `rows/lockstep.sh` and the release rows gate only the released modules; an example module moves to a release after it is published.
+- `code.jonnify.com/mx-echo/ownerstore/v7`: Added: a package example of the store's flow (create, open, insert, update, a stale update that meets `Conflict`, a second owner refused). Requires `code.jonnify.com/mx-echo/v7` v7.1.1.
+- `code.jonnify.com/mx-echo/middleware/ratemem/v7`: requires `code.jonnify.com/mx-echo/v7` v7.1.1; no other change.
+
 ## MX Echo v7.1.0 — 2026-12-13
 
 One import changes: the in-memory rate-limiter store is a module of its own. `WrapMiddleware` keeps its name and now builds its chain once. Everything else is added and opt-in.

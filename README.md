@@ -6,21 +6,21 @@
 
 MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the v5.4.7 fixes adapted to v7. Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were.
 
-The minimum Go version is **1.27.4**. The latest release is **v7.1.0**.
+The minimum Go version is **1.27.4**. The latest release is **v7.1.1**.
 
 ## Install
 
 **HTTP.** The router and middleware need only the root module, `code.jonnify.com/mx-echo/v7`. It has no SQLite dependency. Run this command in the directory containing your application's `go.mod`.
 
 ```sh
-go get code.jonnify.com/mx-echo/v7@v7.1.0
+go get code.jonnify.com/mx-echo/v7@v7.1.1
 ```
 
 Add the imports from the HTTP example below, then run `go mod tidy` in your application.
 
 **Optional SQLite storage.** Import `code.jonnify.com/mx-echo/ownerstore/v7` from its own module. To try it from source, [add the store to your workspace](#develop-with-an-application).
 
-**In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.1.0`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
+**In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.1.1`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
 
 Before each release, the offline release trial (`rows/trial-proxy.sh`) serves all three modules on a local Go proxy.
 
