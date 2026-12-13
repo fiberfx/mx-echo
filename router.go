@@ -908,19 +908,6 @@ func (n *node) addStaticChild(c *node) {
 	}
 }
 
-// hasPendingInlineVerbSplit reports whether a param node from n up to the root has a value in pathValues that ended at
-// an inline verb split and so can still be retried. searchIndex and paramIndex are the routing state at n. It does
-// not change that state, so a request that ends here keeps its param values.
-func hasPendingInlineVerbSplit(n *node, path string, searchIndex, paramIndex int, pathValues PathValues) bool {
-	for ; n != nil; n = n.parent {
-		if n.hasColonChild && searchIndex < len(path) && path[searchIndex] == ':' {
-			return true
-		}
-		paramIndex, searchIndex = n.unwind(pathValues, paramIndex, searchIndex)
-	}
-	return false
-}
-
 // inlineVerbSplit returns where a param value in search ends: at the first literal colon at or after from where this
 // node's inline verb child could match, otherwise at the end of the path segment (or of the path when that child is the
 // node's only child). A split value is never empty. The scan stops at the next slash, so trying every split of a
@@ -1252,14 +1239,13 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 			goto Pattern
 		} else if nk == anyKind {
 			goto Any
-		} else if hasPendingInlineVerbSplit(currentNode, path, searchIndex, paramIndex, pathValues) {
-			// A wildcard ends the search, except below a param value that ended at an inline verb split: keep
-			// backtracking, so the other routes below that split and then the next split are still tried.
+		} else {
+			// Back from a wildcard leaf whose path matched and whose methods did not, the parent has no alternative
+			// left: keep backtracking, so an ancestor's route that also covers the path can still serve the method, as
+			// in net/http. Below a param value that ended at an inline verb split, this tries the other routes below
+			// that split and then the next split.
 			nk, ok = backtrackToNextNodeKind(anyKind)
 			goto Backtracked
-		} else {
-			// Not found
-			break
 		}
 
 	InlineVerbSplit:

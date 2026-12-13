@@ -3765,3 +3765,54 @@ func BenchmarkRouterGooglePlusAPIMisses(b *testing.B) {
 func BenchmarkRouterParamsAndAnyAPI(b *testing.B) {
 	benchmarkRouterRoutes(b, paramAndAnyAPI, paramAndAnyAPIToFind)
 }
+
+// A wildcard whose path matches but whose methods do not hands the request back to the routes of its ancestors, so a
+// shorter wildcard route of the request's method still serves it (as net/http and chi do). Real case: MX Code's
+// `GET /:username/:reponame/wiki/raw/*` beside `POST /:username/:reponame/wiki/*`.
+func TestRouterWildcardMethodFallback(t *testing.T) {
+	e := New()
+	reply := func(name string, params ...string) HandlerFunc {
+		return func(c *Context) error {
+			s := name
+			for _, p := range params {
+				s += " " + p + "=" + c.Param(p)
+			}
+			return c.String(http.StatusOK, s)
+		}
+	}
+	e.GET("/w/raw/*", reply("raw", "*"))
+	e.POST("/w/*", reply("post", "*"))
+	e.GET("/:u/:r/wiki/raw/*", reply("wikiraw", "u", "r", "*"))
+	e.POST("/:u/:r/wiki/*", reply("wikipost", "u", "r", "*"))
+	e.GET("/x/y/z/*", reply("xyz", "*"))
+	e.PUT("/x/y/*", reply("xy", "*"))
+	e.POST("/x/*", reply("x", "*"))
+	e.GET("/a/b/c", reply("abc"))
+	e.POST("/a/*", reply("a", "*"))
+
+	for _, tc := range []struct {
+		method, path string
+		code         int
+		body         string
+	}{
+		{http.MethodPost, "/w/raw/x/y", 200, "post *=raw/x/y"},
+		{http.MethodGet, "/w/raw/x/y", 200, "raw *=x/y"},
+		{http.MethodPost, "/o/r/wiki/raw/x", 200, "wikipost u=o r=r *=raw/x"},
+		{http.MethodGet, "/o/r/wiki/raw/x", 200, "wikiraw u=o r=r *=x"},
+		{http.MethodPost, "/x/y/z/q", 200, "x *=y/z/q"},
+		{http.MethodPut, "/x/y/z/q", 200, "xy *=z/q"},
+		{http.MethodGet, "/x/y/z/q", 200, "xyz *=q"},
+		{http.MethodPost, "/a/b/c", 200, "a *=b/c"},
+		{http.MethodDelete, "/w/raw/x", http.StatusMethodNotAllowed, ""},
+		{http.MethodDelete, "/x/y/z/q", http.StatusMethodNotAllowed, ""},
+	} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		if rec.Code != tc.code || (tc.code == http.StatusOK && rec.Body.String() != tc.body) {
+			t.Errorf("%s %s: %d %q, want %d %q", tc.method, tc.path, rec.Code, rec.Body.String(), tc.code, tc.body)
+		}
+		if tc.code == http.StatusMethodNotAllowed && !strings.Contains(rec.Header().Get(HeaderAllow), http.MethodGet) {
+			t.Errorf("%s %s: Allow %q, want it to name GET", tc.method, tc.path, rec.Header().Get(HeaderAllow))
+		}
+	}
+}

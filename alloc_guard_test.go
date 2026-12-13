@@ -11,10 +11,11 @@ import (
 
 // Allocations per routed request, measured on the stand at 70c2771.
 const (
-	staticAllocs      = 0 // stand run guard-probe (20261121T083635Z), a493622: "static: 0"
-	paramAllocs       = 0 // stand run guard-probe (20261121T083635Z), a493622: "param: 0"
-	constrainedAllocs = 0 // MXB-313 premise P2: regexp.MatchString allocates nothing once warm
-	compoundAllocs    = 0 // MXB-313 premise P5: a compound node's values and length need no per-request state
+	staticAllocs           = 0 // stand run guard-probe (20261121T083635Z), a493622: "static: 0"
+	paramAllocs            = 0 // stand run guard-probe (20261121T083635Z), a493622: "param: 0"
+	constrainedAllocs      = 0 // MXB-313 premise P2: regexp.MatchString allocates nothing once warm
+	compoundAllocs         = 0 // MXB-313 premise P5: a compound node's values and length need no per-request state
+	wildcardFallbackAllocs = 0 // a wildcard whose method fails backtracks with the same state as any other node
 )
 
 // allocSink keeps the violating middleware's allocation on the heap.
@@ -81,5 +82,21 @@ func TestAllocMeterViolation(t *testing.T) {
 	t.Logf("without the middleware %v, with it %v allocations per request", base, got)
 	if got < base+1 {
 		t.Errorf("the meter missed an allocation: %v with the middleware, %v without", got, base)
+	}
+}
+
+func TestServeHTTPAllocsWildcardFallback(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector changes allocation counts")
+	}
+	e := New()
+	h := func(c *Context) error { return c.NoContent(http.StatusOK) }
+	e.GET("/:u/:r/wiki/raw/*", h)
+	e.POST("/:u/:r/wiki/*", h)
+	req := httptest.NewRequest(http.MethodPost, "/o/r/wiki/raw/x", nil)
+	got := serveAllocs(e, req)
+	t.Logf("wildcard fallback: %v allocations per request", got)
+	if got > wildcardFallbackAllocs {
+		t.Errorf("wildcard fallback: %v allocations per request, want at most %d", got, wildcardFallbackAllocs)
 	}
 }
