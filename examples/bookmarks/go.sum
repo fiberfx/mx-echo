@@ -1,7 +1,9 @@
-code.jonnify.com/mx-echo/ownerstore/v7 v7.0.3 h1:pAmV+wzqlMPOXmzqEnrBgLdVo2m2YabRP6fUyKp0TBg=
-code.jonnify.com/mx-echo/ownerstore/v7 v7.0.3/go.mod h1:DRvMMfEZXHsaxVfqW0k6pl/a7XxxlC6GzB7y58qrfGM=
-code.jonnify.com/mx-echo/v7 v7.0.3 h1:q136wvDLW0wDSwhNXwwi5P0k7duZNZTWM4xslF7sZTU=
-code.jonnify.com/mx-echo/v7 v7.0.3/go.mod h1:8Wk49WrqXotRbJWt9M+p0rBGcdstRtRiPWWBK9M58Qg=
+code.jonnify.com/mx-echo/middleware/ratemem/v7 v7.1.0 h1:hf35WjKWtbyej6IbNUrhxAuLWrsBJ/k//TsuSLZHe4Q=
+code.jonnify.com/mx-echo/middleware/ratemem/v7 v7.1.0/go.mod h1:mMSecrNRH28uHvEj5wHfyJAGD9ZFvMKkawZa83op8/o=
+code.jonnify.com/mx-echo/ownerstore/v7 v7.1.0 h1:VDh5LPzh4/yFcNOvmFZhMGKG95ZDZ6pud8lj2sQNQi4=
+code.jonnify.com/mx-echo/ownerstore/v7 v7.1.0/go.mod h1:5QYfWnQr7WvA0qvRnxLbiCD9cTMDCedLGdckFJAfSh4=
+code.jonnify.com/mx-echo/v7 v7.1.0 h1:0W3l2pD0e1kPtrHTVpjo2TMlZ0MaU7WeDG5kdJfs7lk=
+code.jonnify.com/mx-echo/v7 v7.1.0/go.mod h1:DgnlrqQZV86ZpYzTdFA2bzPjrQO3aPdVIeUHZ3ifAwA=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=

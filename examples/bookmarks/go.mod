@@ -3,6 +3,7 @@ module example.com/bookmarks
 go 1.27.4
 
 require (
+	code.jonnify.com/mx-echo/middleware/ratemem/v7 v7.1.0
 	code.jonnify.com/mx-echo/ownerstore/v7 v7.1.0
 	code.jonnify.com/mx-echo/v7 v7.1.0
 )

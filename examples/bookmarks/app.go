@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"code.jonnify.com/mx-echo/middleware/ratemem/v7"
 	"code.jonnify.com/mx-echo/ownerstore/v7"
 	"code.jonnify.com/mx-echo/v7"
 	"code.jonnify.com/mx-echo/v7/middleware"
@@ -57,6 +58,10 @@ type App struct {
 	store *ownerstore.Store
 	ids   *reqid.Minter
 	now   func() time.Time
+	// WriteRate and WriteBurst bound the writes (POST and PUT) of one client IP: a token bucket per client in this
+	// process (ratemem). Reads are not limited. A denied write answers 429.
+	WriteRate  float64
+	WriteBurst int
 }
 
 type wallClock struct{}
@@ -98,11 +103,14 @@ func (a *App) Handler() *echo.Echo {
 	e := echo.New()
 	e.HTTPErrorHandler = echo.ProblemDetailsHTTPErrorHandler(false)
 	e.Use(middleware.Recover(), middleware.RequestLogger())
+	writes := middleware.RateLimiter(ratemem.NewWithConfig(ratemem.Config{
+		Rate: a.WriteRate, Burst: a.WriteBurst,
+	}))
 	e.GET("/healthz", a.health)
-	e.POST("/bookmarks", a.create)
+	e.POST("/bookmarks", a.create, writes)
 	e.GET("/bookmarks", a.list)
 	e.GET("/bookmarks/:id", a.get)
-	e.PUT("/bookmarks/:id", a.update)
+	e.PUT("/bookmarks/:id", a.update, writes)
 	return e
 }
 

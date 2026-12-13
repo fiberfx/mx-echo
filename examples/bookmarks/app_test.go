@@ -36,7 +36,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { s.Close() })
 	clock := time.Date(2026, 12, 13, 1, 0, 0, 0, time.UTC)
-	app := &App{store: s, ids: ids, now: func() time.Time { return clock }}
+	app := &App{store: s, ids: ids, now: func() time.Time { return clock }, WriteRate: 1000, WriteBurst: 1000}
 	return &fixture{t: t, path: path, store: s, h: app.Handler()}
 }
 
@@ -52,6 +52,16 @@ func (f *fixture) do(method, target, body string, hdr ...string) *httptest.Respo
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)
 	return w
+}
+
+// rows counts the stored bookmarks (Report().Seq is the position read at open, not a live count).
+func (f *fixture) rows() int {
+	f.t.Helper()
+	p, err := f.store.Scan(f.t.Context(), reqid.EID{}, ownerstore.MaxLimit)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return len(p.Items)
 }
 
 func decode[T any](t *testing.T, w *httptest.ResponseRecorder) T {
@@ -114,8 +124,8 @@ func TestCreateRejectsBadInput(t *testing.T) {
 	} {
 		wantProblem(t, f.do("POST", "/bookmarks", c.body), http.StatusBadRequest, c.detail)
 	}
-	if n := f.store.Report().Seq; n != 0 {
-		t.Fatalf("a rejected request wrote: store seq %d", n)
+	if n := f.rows(); n != 0 {
+		t.Fatalf("a rejected request wrote: %d rows", n)
 	}
 }
 
@@ -223,5 +233,41 @@ func TestHealth(t *testing.T) {
 	f := newFixture(t)
 	if w := f.do("GET", "/healthz", ""); w.Code != http.StatusOK {
 		t.Fatalf("healthz: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestWritesAreLimitedPerClient: a client that spends its write burst gets 429 as a problem, reads stay open, and
+// another client keeps its own bucket.
+func TestWritesAreLimitedPerClient(t *testing.T) {
+	f := newFixture(t)
+	ids, _ := newMinter()
+	app := &App{store: f.store, ids: ids, now: time.Now, WriteRate: 0.001, WriteBurst: 2}
+	f.h = app.Handler()
+	from := func(ip, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.RemoteAddr = ip + ":40000"
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, r)
+		return w
+	}
+	body := `{"url":"https://example.com/x"}`
+	for i := range 2 {
+		if w := from("192.0.2.1", "POST", "/bookmarks", body); w.Code != http.StatusCreated {
+			t.Fatalf("write %d within the burst: %d %s", i+1, w.Code, w.Body.String())
+		}
+	}
+	w := from("192.0.2.1", "POST", "/bookmarks", body)
+	if w.Code != http.StatusTooManyRequests || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/problem+json") {
+		t.Fatalf("write over the burst: %d %q %s, want 429 problem+json", w.Code, w.Header().Get("Content-Type"), w.Body.String())
+	}
+	if n := f.rows(); n != 2 {
+		t.Fatalf("%d rows after a denied write, want 2", n)
+	}
+	if w := from("192.0.2.1", "GET", "/bookmarks", ""); w.Code != http.StatusOK {
+		t.Fatalf("a read after the limit: %d, want 200", w.Code)
+	}
+	if w := from("198.51.100.7", "POST", "/bookmarks", body); w.Code != http.StatusCreated {
+		t.Fatalf("another client: %d, want 201", w.Code)
 	}
 }
