@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## MX Echo v7.2.0 — 2026-12-13
+
+The router takes MX Code's path grammar: brace parameters, with a regular expression or without, alone or sharing a segment with literal text. Every v7.1.1 route keeps its behaviour, except that a route path holding `{` now means a parameter.
 
 - `code.jonnify.com/mx-echo/v7`: Added: `DefaultRouter` routes `{name}`, the same as `:name`, and `{name:expr}`, which matches one whole, non-empty path segment against the anchored regular expression `expr`, compiled when the route is added; at a node, literal text wins, then the brace patterns, then `:name`, then `*`, and a failed branch resumes at the next. `pattern.Part` gains `Expr`. A bad brace or expression is an `*AddRouteError`. A route path that holds `{` now means a parameter. Brace parameters and literal text share a path segment, as in `/pkg/{name}_{version}_{arch}.deb` or `/commit/{sha:[a-f0-9]{4,64}}.{ext:diff|patch}`. A parameter that literal text follows ends at the first byte of that text, with no retry, and the last takes the rest of the segment; an unconstrained value may be empty except at the end of the path, a constrained one never. Brace patterns at one node are tried part by part from the left: longer literal text first, a constrained parameter first, then more parts, then the order added. Two parameters with no literal text between them, and a wildcard in the segment of a brace parameter, are an `*AddRouteError`. 0 allocations per request for a compound route.
+- `code.jonnify.com/mx-echo/ownerstore/v7`: requires `code.jonnify.com/mx-echo/v7` v7.2.0; no other change.
+- `code.jonnify.com/mx-echo/middleware/ratemem/v7`: requires `code.jonnify.com/mx-echo/v7` v7.2.0; no other change.
 
 ## MX Echo v7.1.1 — 2026-12-13
 

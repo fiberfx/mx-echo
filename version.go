@@ -5,5 +5,5 @@ package echo
 
 const (
 	// Version of MX Echo
-	Version = "7.1.1"
+	Version = "7.2.0"
 )
