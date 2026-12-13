@@ -18,7 +18,7 @@ Open the directory containing `go.mod` and run `go list ./...` or `go test ./...
 - [HTTP middleware](README.md#adapt-http-middleware) uses `echo.WrapMiddleware(m)`. From v7.1.0 it constructs the handler once and shares it across requests (v7.0.3 and earlier built it per request). Call `next` synchronously with the request context preserved. Keep `echo.WrapHandler(h)` for an `http.Handler` endpoint.
 - **Custom routers.** Like the former `echo.WrapMiddleware`, the adapter copies Echo’s route pattern and path values to the HTTP request. Keep the selected endpoint’s values. Discard rejected path values only if no endpoint matches after checking fallback routes and automatic `HEAD` handling. Do this before returning a 404 or 405 handler. Otherwise parent middleware can see them. Set `RouterConfig.ParamsMatchOneSegment` to make a parameter that ends a route match one segment, as `net/http`'s `{name}` does, so no capture holding `/` has to be rejected. By default it takes the rest of the path. An encoded slash separates segments with `UseEscapedPathForMatching`, and `UnescapePathParamValues` returns a matched `a%2Fb` as `a/b`.
 - [Route metadata](README.md#use-route-metadata) is available separately from `code.jonnify.com/mx-echo/v7/route`. The alias `echo.RouteInfo` refers to `route.Info`, so reflection reports the name `Info`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` keep their names. All four types are defined in `route`.
-- [Rate limiting](README.md#choose-a-rate-limiter-store) requires a store. Keep custom stores in `middleware.RateLimiter(store)`. For the memory store, import `code.jonnify.com/mx-echo/middleware/ratemem/v7`. v7.0.3 and earlier use `middleware.NewRateLimiterMemoryStore`; from v7.1.0 use `ratemem.NewRateLimiterMemoryStore` or `ratemem.NewRateLimiterMemoryStoreWithConfig`.
+- [Rate limiting](README.md#choose-a-rate-limiter-store) requires a store. Keep custom stores in `middleware.RateLimiter(store)`. For the memory store, import `code.jonnify.com/mx-echo/middleware/ratemem/v7`. v7.0.3 and earlier use `middleware.NewRateLimiterMemoryStore`; from v7.1.0 use `ratemem.New` or `ratemem.NewWithConfig`.
 
 ## Core Patterns
 
@@ -158,7 +158,7 @@ e.Use(middleware.BasicAuth(func(c *echo.Context, username, password string) (boo
 }))
 
 // The memory store (since v7.1.0), with "code.jonnify.com/mx-echo/middleware/ratemem/v7" imported
-e.Use(middleware.RateLimiter(ratemem.NewRateLimiterMemoryStore(20)))
+e.Use(middleware.RateLimiter(ratemem.New(20)))
 
 // Route-level middleware
 e.GET("/sensitive", handler, middleware.RequestID(), middleware.RequestLogger())

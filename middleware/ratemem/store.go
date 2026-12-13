@@ -18,12 +18,12 @@ import (
 )
 
 var (
-	_ middleware.RateLimiterStore        = (*RateLimiterMemoryStore)(nil)
-	_ middleware.RateLimiterStoreContext = (*RateLimiterMemoryStore)(nil)
+	_ middleware.RateLimiterStore        = (*Store)(nil)
+	_ middleware.RateLimiterStoreContext = (*Store)(nil)
 )
 
-// RateLimiterMemoryStore keeps one token bucket for each visitor in this process.
-type RateLimiterMemoryStore struct {
+// Store keeps one token bucket for each visitor in this process.
+type Store struct {
 	visitors    map[string]*Visitor
 	mutex       sync.Mutex
 	rate        float64
@@ -40,24 +40,24 @@ type Visitor struct {
 	lastSeen time.Time
 }
 
-// NewRateLimiterMemoryStore allows rateLimit requests per second per identifier.
+// New allows rateLimit requests per second per identifier.
 // The burst defaults to the rate rounded up, with a minimum of one request.
-func NewRateLimiterMemoryStore(rateLimit float64) (store *RateLimiterMemoryStore) {
-	return NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+func New(rateLimit float64) (store *Store) {
+	return NewWithConfig(Config{
 		Rate: rateLimit,
 	})
 }
 
-// NewRateLimiterMemoryStoreWithConfig creates a store with the given rate,
+// NewWithConfig creates a store with the given rate,
 // burst and expiry. All identifiers share one lock for map access and cleanup.
-func NewRateLimiterMemoryStoreWithConfig(config RateLimiterMemoryStoreConfig) (store *RateLimiterMemoryStore) {
-	store = &RateLimiterMemoryStore{}
+func NewWithConfig(config Config) (store *Store) {
+	store = &Store{}
 
 	store.rate = config.Rate
 	store.burst = config.Burst
 	store.expiresIn = config.ExpiresIn
 	if config.ExpiresIn <= 0 {
-		store.expiresIn = DefaultRateLimiterMemoryStoreConfig.ExpiresIn
+		store.expiresIn = DefaultConfig.ExpiresIn
 	}
 	if config.Burst == 0 {
 		store.burst = int(math.Max(1, math.Ceil(float64(config.Rate))))
@@ -68,37 +68,37 @@ func NewRateLimiterMemoryStoreWithConfig(config RateLimiterMemoryStoreConfig) (s
 	return
 }
 
-// RateLimiterMemoryStoreConfig configures a [RateLimiterMemoryStore].
-type RateLimiterMemoryStoreConfig struct {
+// Config configures a [Store].
+type Config struct {
 	// Rate is the number of requests allowed per second per identifier.
 	Rate float64
 	// Burst is the bucket capacity. Zero uses the rate rounded up, with a minimum of one.
 	Burst int
 	// ExpiresIn is the idle time after which a visitor can be removed on cleanup.
-	// Zero or negative uses [DefaultRateLimiterMemoryStoreConfig].ExpiresIn.
+	// Zero or negative uses [DefaultConfig].ExpiresIn.
 	ExpiresIn time.Duration
 }
 
-// DefaultRateLimiterMemoryStoreConfig supplies the default visitor expiry.
-var DefaultRateLimiterMemoryStoreConfig = RateLimiterMemoryStoreConfig{
+// DefaultConfig supplies the default visitor expiry.
+var DefaultConfig = Config{
 	ExpiresIn: 3 * time.Minute,
 }
 
 // Allow reports whether the identifier can consume one token.
-func (store *RateLimiterMemoryStore) Allow(identifier string) (bool, error) {
+func (store *Store) Allow(identifier string) (bool, error) {
 	_, allowed := store.allow(identifier)
 	return allowed, nil
 }
 
 // AllowContext checks the request and sets X-RateLimit-Limit and X-RateLimit-Remaining.
 // When denied, it also sets Retry-After if the caller must wait for a token.
-func (store *RateLimiterMemoryStore) AllowContext(c *echo.Context, identifier string) (bool, error) {
+func (store *Store) AllowContext(c *echo.Context, identifier string) (bool, error) {
 	limiter, allowed := store.allow(identifier)
 	store.setRateLimitHeaders(c, limiter, allowed)
 	return allowed, nil
 }
 
-func (store *RateLimiterMemoryStore) allow(identifier string) (*rate.Limiter, bool) {
+func (store *Store) allow(identifier string) (*rate.Limiter, bool) {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
@@ -116,7 +116,7 @@ func (store *RateLimiterMemoryStore) allow(identifier string) (*rate.Limiter, bo
 	return limiter.Limiter, limiter.AllowN(now, 1)
 }
 
-func (store *RateLimiterMemoryStore) setRateLimitHeaders(c *echo.Context, limiter *rate.Limiter, allowed bool) {
+func (store *Store) setRateLimitHeaders(c *echo.Context, limiter *rate.Limiter, allowed bool) {
 	header := c.Response().Header()
 	header.Set(middleware.HeaderXRateLimitLimit, strconv.Itoa(store.burst))
 
@@ -136,7 +136,7 @@ func (store *RateLimiterMemoryStore) setRateLimitHeaders(c *echo.Context, limite
 cleanupStaleVisitors helps manage the size of the visitors map by removing stale records
 of users who haven't visited again after the configured expiry time has elapsed
 */
-func (store *RateLimiterMemoryStore) cleanupStaleVisitors(now time.Time) {
+func (store *Store) cleanupStaleVisitors(now time.Time) {
 	for id, visitor := range store.visitors {
 		if now.Sub(visitor.lastSeen) > store.expiresIn {
 			delete(store.visitors, id)

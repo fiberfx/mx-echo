@@ -23,13 +23,13 @@ import (
 
 // The memory store implements AllowContext, so it sets X-RateLimit-Limit /
 // X-RateLimit-Remaining on every request and Retry-After when the limit is hit (#2961).
-func TestRateLimiterMemoryStore_AllowContextSetsHeaders(t *testing.T) {
+func TestStore_AllowContextSetsHeaders(t *testing.T) {
 	// Freeze both the store clock and the time used by rate.Limiter.
 	synctest.Test(t, checkRateLimitHeaders)
 }
 
 func checkRateLimitHeaders(t *testing.T) {
-	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{Rate: 1, Burst: 3})
+	store := NewWithConfig(Config{Rate: 1, Burst: 3})
 	e := echo.New()
 	e.GET("/", func(c *echo.Context) error { return c.String(http.StatusOK, "ok") },
 		middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
@@ -67,8 +67,8 @@ func checkRateLimitHeaders(t *testing.T) {
 	assert.Empty(t, rec.Header().Get(echo.HeaderRetryAfter))
 }
 
-func TestRateLimiterMemoryStore_Allow(t *testing.T) {
-	var inMemoryStore = NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{Rate: 1, Burst: 3, ExpiresIn: 2 * time.Second})
+func TestStore_Allow(t *testing.T) {
+	var inMemoryStore = NewWithConfig(Config{Rate: 1, Burst: 3, ExpiresIn: 2 * time.Second})
 	testCases := []struct {
 		id      string
 		allowed bool
@@ -109,8 +109,8 @@ func TestRateLimiterMemoryStore_Allow(t *testing.T) {
 	}
 }
 
-func TestRateLimiterMemoryStore_cleanupStaleVisitors(t *testing.T) {
-	var inMemoryStore = NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{Rate: 1, Burst: 3})
+func TestStore_cleanupStaleVisitors(t *testing.T) {
+	var inMemoryStore = NewWithConfig(Config{Rate: 1, Burst: 3})
 	inMemoryStore.visitors = map[string]*Visitor{
 		"A": {
 			Limiter:  rate.NewLimiter(1, 3),
@@ -148,8 +148,8 @@ func TestRateLimiterMemoryStore_cleanupStaleVisitors(t *testing.T) {
 	assert.Equal(t, true, exists)
 }
 
-func TestRateLimiterMemoryStore_ExpiresIdleVisitor(t *testing.T) {
-	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+func TestStore_ExpiresIdleVisitor(t *testing.T) {
+	store := NewWithConfig(Config{
 		Rate: 0.1, Burst: 1, ExpiresIn: time.Second,
 	})
 	now := store.lastCleanup
@@ -168,8 +168,8 @@ func TestRateLimiterMemoryStore_ExpiresIdleVisitor(t *testing.T) {
 	assert.True(t, allowed)
 }
 
-func TestNewRateLimiterMemoryStore(t *testing.T) {
-	defaults := NewRateLimiterMemoryStore(1.5)
+func TestNew(t *testing.T) {
+	defaults := New(1.5)
 	assert.Equal(t, 1.5, defaults.rate)
 	assert.Equal(t, 2, defaults.burst)
 	assert.Equal(t, 3*time.Minute, defaults.expiresIn)
@@ -187,18 +187,18 @@ func TestNewRateLimiterMemoryStore(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{Rate: tc.rate, Burst: tc.burst, ExpiresIn: tc.expiresIn})
+		store := NewWithConfig(Config{Rate: tc.rate, Burst: tc.burst, ExpiresIn: tc.expiresIn})
 		assert.Equal(t, tc.rate, store.rate)
 		assert.Equal(t, tc.burst, store.burst)
 		assert.Equal(t, tc.expectedExpiresIn, store.expiresIn)
 	}
 }
 
-func TestRateLimiterMemoryStore_NegativeExpiresInUsesDefault(t *testing.T) {
-	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+func TestStore_NegativeExpiresInUsesDefault(t *testing.T) {
+	store := NewWithConfig(Config{
 		Rate: 1, Burst: 1, ExpiresIn: -time.Second,
 	})
-	assert.Equal(t, DefaultRateLimiterMemoryStoreConfig.ExpiresIn, store.expiresIn)
+	assert.Equal(t, DefaultConfig.ExpiresIn, store.expiresIn)
 
 	now := store.lastCleanup
 	store.timeNow = func() time.Time { return now }
@@ -212,8 +212,8 @@ func TestRateLimiterMemoryStore_NegativeExpiresInUsesDefault(t *testing.T) {
 	assert.False(t, allowed)
 }
 
-func TestRateLimiterMemoryStore_FractionalRateDefaultBurst(t *testing.T) {
-	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+func TestStore_FractionalRateDefaultBurst(t *testing.T) {
+	store := NewWithConfig(Config{
 		Rate: 0.5, // fractional rate should get a burst of at least 1
 	})
 
@@ -277,32 +277,32 @@ const (
 	testExpiresIn = 1000 * time.Millisecond
 )
 
-func BenchmarkRateLimiterMemoryStore_1000(b *testing.B) {
-	var store = NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{Rate: 100, Burst: 200, ExpiresIn: testExpiresIn})
+func BenchmarkStore_1000(b *testing.B) {
+	var store = NewWithConfig(Config{Rate: 100, Burst: 200, ExpiresIn: testExpiresIn})
 	benchmarkStore(store, 10, 1000, b)
 }
 
-func BenchmarkRateLimiterMemoryStore_10000(b *testing.B) {
-	var store = NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{Rate: 100, Burst: 200, ExpiresIn: testExpiresIn})
+func BenchmarkStore_10000(b *testing.B) {
+	var store = NewWithConfig(Config{Rate: 100, Burst: 200, ExpiresIn: testExpiresIn})
 	benchmarkStore(store, 10, 10000, b)
 }
 
-func BenchmarkRateLimiterMemoryStore_100000(b *testing.B) {
-	var store = NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{Rate: 100, Burst: 200, ExpiresIn: testExpiresIn})
+func BenchmarkStore_100000(b *testing.B) {
+	var store = NewWithConfig(Config{Rate: 100, Burst: 200, ExpiresIn: testExpiresIn})
 	benchmarkStore(store, 10, 100000, b)
 }
 
-func BenchmarkRateLimiterMemoryStore_conc100_10000(b *testing.B) {
-	var store = NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{Rate: 100, Burst: 200, ExpiresIn: testExpiresIn})
+func BenchmarkStore_conc100_10000(b *testing.B) {
+	var store = NewWithConfig(Config{Rate: 100, Burst: 200, ExpiresIn: testExpiresIn})
 	benchmarkStore(store, 100, 10000, b)
 }
 
-// TestRateLimiterMemoryStore_TOCTOUFix verifies that the TOCTOU race condition is fixed
+// TestStore_TOCTOUFix verifies that the TOCTOU race condition is fixed
 // by ensuring timeNow() is only called once per Allow() call
-func TestRateLimiterMemoryStore_TOCTOUFix(t *testing.T) {
+func TestStore_TOCTOUFix(t *testing.T) {
 	t.Parallel()
 
-	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+	store := NewWithConfig(Config{
 		Rate:      1,
 		Burst:     1,
 		ExpiresIn: 2 * time.Second,
@@ -326,11 +326,11 @@ func TestRateLimiterMemoryStore_TOCTOUFix(t *testing.T) {
 	assert.Equal(t, 1, timeCallCount, "timeNow() should only be called once per Allow()")
 }
 
-// TestRateLimiterMemoryStore_ConcurrentAccess verifies rate limiting correctness under concurrent load
-func TestRateLimiterMemoryStore_ConcurrentAccess(t *testing.T) {
+// TestStore_ConcurrentAccess verifies rate limiting correctness under concurrent load
+func TestStore_ConcurrentAccess(t *testing.T) {
 	t.Parallel()
 
-	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+	store := NewWithConfig(Config{
 		Rate:      10,
 		Burst:     5,
 		ExpiresIn: 5 * time.Second,
@@ -368,12 +368,12 @@ func TestRateLimiterMemoryStore_ConcurrentAccess(t *testing.T) {
 	assert.Greater(t, allowed, 0, "Some requests should be allowed")
 }
 
-// TestRateLimiterMemoryStore_RaceDetection verifies no data races with high concurrency
-// Run with: go test -race -run TestRateLimiterMemoryStore_RaceDetection
-func TestRateLimiterMemoryStore_RaceDetection(t *testing.T) {
+// TestStore_RaceDetection verifies no data races with high concurrency
+// Run with: go test -race -run TestStore_RaceDetection
+func TestStore_RaceDetection(t *testing.T) {
 	t.Parallel()
 
-	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+	store := NewWithConfig(Config{
 		Rate:      100,
 		Burst:     200,
 		ExpiresIn: 1 * time.Second,
@@ -400,11 +400,11 @@ func TestRateLimiterMemoryStore_RaceDetection(t *testing.T) {
 	wg.Wait()
 }
 
-// TestRateLimiterMemoryStore_TimeOrdering verifies time ordering consistency in rate limiting decisions
-func TestRateLimiterMemoryStore_TimeOrdering(t *testing.T) {
+// TestStore_TimeOrdering verifies time ordering consistency in rate limiting decisions
+func TestStore_TimeOrdering(t *testing.T) {
 	t.Parallel()
 
-	store := NewRateLimiterMemoryStoreWithConfig(RateLimiterMemoryStoreConfig{
+	store := NewWithConfig(Config{
 		Rate:      1,
 		Burst:     2,
 		ExpiresIn: 5 * time.Second,

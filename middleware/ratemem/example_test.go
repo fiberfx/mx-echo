@@ -13,9 +13,9 @@ import (
 	"code.jonnify.com/mx-echo/v7/middleware"
 )
 
-func ExampleNewRateLimiterMemoryStoreWithConfig() {
+func ExampleNewWithConfig() {
 	// Each client can send three requests immediately, then one per minute.
-	store := ratemem.NewRateLimiterMemoryStoreWithConfig(ratemem.RateLimiterMemoryStoreConfig{
+	store := ratemem.NewWithConfig(ratemem.Config{
 		Rate:  1.0 / 60,
 		Burst: 3,
 	})

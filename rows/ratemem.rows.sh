@@ -145,7 +145,7 @@ clean() {
 		END { exit bad || !NR }' "$@"
 }
 consumer root "$root" "$root/middleware" 'middleware.Recover()'
-consumer store "$child" "$child" 'ratemem.NewRateLimiterMemoryStore(1)'
+consumer store "$child" "$child" 'ratemem.New(1)'
 
 fresh source
 go mod graph >"$S/graph"
@@ -169,5 +169,5 @@ if clean "$S/planted"; then fail "reverse test import survived"; fi
 echo "ROW KILLED reverse middleware test import"
 
 rm "$r.zip"
-consumer nozip "$child" "$child" 'ratemem.NewRateLimiterMemoryStore(1)'
+consumer nozip "$child" "$child" 'ratemem.New(1)'
 echo "RESULT PASS ratemem $head"

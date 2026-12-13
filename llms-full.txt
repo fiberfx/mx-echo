@@ -319,7 +319,7 @@ g.FileFS(file string, filesystem fs.FS, m ...MiddlewareFunc) RouteInfo
 | KeyAuth | Key-based authentication |
 | MethodOverride | HTTP method override |
 | Proxy | Reverse proxy |
-| RateLimiter | Rate limiting through a `RateLimiterStore`; the memory store is `ratemem.NewRateLimiterMemoryStore` from `code.jonnify.com/mx-echo/middleware/ratemem/v7` |
+| RateLimiter | Rate limiting through a `RateLimiterStore`; the memory store is `ratemem.New` from `code.jonnify.com/mx-echo/middleware/ratemem/v7` |
 | Recover | Panic recovery |
 | Redirect | HTTP redirect |
 | RequestID | Request ID header |

@@ -272,10 +272,16 @@ This prints `/users/42`. `Reverse` substitutes values in path order without URL 
 
 If you supply your own `middleware.RateLimiterStore`, keep `e.Use(middleware.RateLimiter(store))`. The store must implement `Allow(string) (bool, error)`. If it also implements `middleware.RateLimiterStoreContext`, the middleware calls `AllowContext` instead so the store can set response headers.
 
-Up to v7.0.3 the memory store was `middleware.NewRateLimiterMemoryStore(20)`. From v7.1.0, import `code.jonnify.com/mx-echo/middleware/ratemem/v7` and use `ratemem.NewRateLimiterMemoryStore(20)`. Keep `middleware.RateLimiter` and `middleware.RateLimiterWithConfig`. These names moved to `ratemem` as well:
+Up to v7.0.3 the memory store was `middleware.NewRateLimiterMemoryStore(20)`. From v7.1.0, import `code.jonnify.com/mx-echo/middleware/ratemem/v7` and use `ratemem.New(20)`. Keep `middleware.RateLimiter` and `middleware.RateLimiterWithConfig`. The other names moved to `ratemem` under shorter names, since the package already says "rate limiter memory store":
 
-- `NewRateLimiterMemoryStoreWithConfig` and `RateLimiterMemoryStoreConfig`
-- `DefaultRateLimiterMemoryStoreConfig`, `RateLimiterMemoryStore` and `Visitor`
+| Up to v7.0.3 (`middleware`) | From v7.1.0 (`ratemem`) |
+|---|---|
+| `NewRateLimiterMemoryStore` | `New` |
+| `NewRateLimiterMemoryStoreWithConfig` | `NewWithConfig` |
+| `RateLimiterMemoryStore` | `Store` |
+| `RateLimiterMemoryStoreConfig` | `Config` |
+| `DefaultRateLimiterMemoryStoreConfig` | `DefaultConfig` |
+| `Visitor` | `Visitor` |
 
 ## Open the workspace
 
