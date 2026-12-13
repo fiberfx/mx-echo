@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"code.jonnify.com/mx-echo/v7/route/pattern"
@@ -65,14 +64,22 @@ const (
 // A route path holds literal text and parameters:
 //   - :name and {name} match a path segment, which may be empty when the route goes on after it; a parameter that
 //     ends the route takes the rest of the path unless RouterConfig.ParamsMatchOneSegment is set.
-//   - {name:expr} matches one whole, non-empty path segment against the regular expression expr, anchored at both
-//     ends and compiled once by Add. A slash in a [...] class of expr matches nothing, because a segment holds none.
+//   - {name:expr} matches a non-empty value against the regular expression expr, anchored at both ends and compiled
+//     once by Add. A slash in a [...] class of expr matches nothing, because a value never crosses a segment.
+//   - Brace parameters and literal text may share one segment, as in /{name}_{version}.deb or
+//     /commit/{sha:[a-f0-9]{4,64}}.{ext:diff|patch}. A parameter that literal text follows ends at the first byte of
+//     that text, with no retry, and the text must follow there; the last parameter takes the rest of the segment. So
+//     /{p}.json matches /my.json with p=my and does not match /my.pkg.json. An unconstrained value may be empty except
+//     at the end of the path.
 //   - * matches the rest of the path.
 //
-// At each node a request tries the literal text first, then the {name:expr} parameters in the order they were added,
-// then :name and {name}, then *. When a branch fails, routing resumes at the next of them. A brace parameter must end
-// its path segment. Add returns an *AddRouteError for a brace that does not close or holds no name, for an expr that
-// does not compile, and for a brace parameter followed by more text in its segment.
+// At each node a request tries the literal text first, then the pattern children (each {name:expr}, or brace
+// parameters with literal text, up to the end of the segment), then :name and {name}, then *. When a branch fails,
+// routing resumes at the next of them. Pattern children are tried part by part from the left: the longer literal
+// text first, a constrained parameter before an unconstrained one, then the one with more parts, and otherwise in
+// the order they were added. Add returns an *AddRouteError for a brace that does not close or holds no name, for an
+// expr that does not compile, for two parameters with no literal text between them in one segment, and for a
+// wildcard in the segment of a brace parameter.
 type DefaultRouter struct {
 	tree                    *node
 	notFoundHandler         HandlerFunc
@@ -194,12 +201,11 @@ type node struct {
 	// same order. Scanning this contiguous byte slice during routing is more
 	// cache-friendly than dereferencing each *node to read its label.
 	scLabels []byte
-	// patternChildren are the {name:expr} children, tried in the order they were added, after the static children
-	// and before paramChild. Each matches one path segment against re.
+	// patternChildren are the pattern children, tried after the static children and before paramChild, in the order
+	// of segmentPattern.before. Each matches the rest of one path segment against its seg.
 	patternChildren children
-	re              *regexp.Regexp // a pattern node's ^(?:expr)$
-	expr            string         // a pattern node's expression, its key among its siblings
-	patternIndex    int            // a pattern node's index in its parent's patternChildren
+	seg             *segmentPattern // a pattern node's parameters and literal text
+	patternIndex    int             // a pattern node's index in its parent's patternChildren
 	paramsCount     int
 	kind            kind
 	label           byte
@@ -594,33 +600,26 @@ func (r *DefaultRouter) Add(route Route) (RouteInfo, error) {
 		wrappedHeadHandler: headH,
 	}
 	partial := routeMethod{RouteInfo: &RouteInfo{Method: method}}
+	// insert the static text before each marker, then the marker's node; the route's own node ends the tree path
 	pathEnd := 0
-addParts:
-	for i, part := range parts {
-		switch part.Kind {
-		case pattern.Static:
-			pathEnd += len(part.Value)
-			if i == len(parts)-1 {
-				r.insert(staticKind, treePath[:pathEnd], method, rm, markers)
-			}
-		case pattern.Param:
-			t := paramKind
-			if part.Expr != "" {
-				t = patternKind
-			}
-			r.insert(staticKind, treePath[:pathEnd], method, partial, markers)
-			pathEnd++
-			if i == len(parts)-1 {
-				r.insert(t, treePath[:pathEnd], method, rm, markers)
-			} else {
-				r.insert(t, treePath[:pathEnd], method, partial, markers)
-			}
-		case pattern.Any:
-			r.insert(staticKind, treePath[:pathEnd], method, partial, markers)
-			pathEnd++
-			r.insert(anyKind, treePath[:pathEnd], method, rm, markers)
-			break addParts
+	for _, marker := range markers {
+		t := paramKind
+		if marker.seg != nil {
+			t = patternKind
 		}
+		r.insert(staticKind, treePath[:marker.at], method, partial, markers)
+		pathEnd = marker.at + 1
+		if pathEnd == len(treePath) {
+			r.insert(t, treePath, method, rm, markers)
+		} else {
+			r.insert(t, treePath[:pathEnd], method, partial, markers)
+		}
+	}
+	if last := len(treePath) - 1; treePath[last] == anyLabel {
+		r.insert(staticKind, treePath[:last], method, partial, markers)
+		r.insert(anyKind, treePath, method, rm, markers)
+	} else if pathEnd < len(treePath) {
+		r.insert(staticKind, treePath, method, rm, markers)
 	}
 
 	r.storeRouteInfo(ri)
@@ -767,7 +766,7 @@ func (r *DefaultRouter) insert(t kind, path string, method string, ri routeMetho
 				currentNode.addStaticChild(n)
 			case patternKind:
 				// Add inserts a pattern node on its own (the path ends at its marker), so the marker is the node's
-				n.expr, n.re = marker.expr, marker.re
+				n.seg = marker.seg
 				currentNode.addPatternChild(n)
 			case paramKind:
 				currentNode.paramChild = n
@@ -834,23 +833,37 @@ func (n *node) refreshLeaf() {
 	n.isLeaf = len(n.staticChildren) == 0 && len(n.patternChildren) == 0 && n.paramChild == nil && n.anyChild == nil
 }
 
+// addPatternChild puts c before the first pattern child that segmentPattern.before ranks after it, so equal ones keep
+// the order they were added in.
 func (n *node) addPatternChild(c *node) {
-	c.patternIndex = len(n.patternChildren)
-	n.patternChildren = append(n.patternChildren, c)
+	at := len(n.patternChildren)
+	for i, sibling := range n.patternChildren {
+		if c.seg.before(sibling.seg) {
+			at = i
+			break
+		}
+	}
+	n.patternChildren = append(n.patternChildren, nil)
+	copy(n.patternChildren[at+1:], n.patternChildren[at:])
+	n.patternChildren[at] = c
+	for i, sibling := range n.patternChildren {
+		sibling.patternIndex = i
+	}
 }
 
-func (n *node) findPatternChild(expr string) *node {
+func (n *node) findPatternChild(key string) *node {
 	for _, c := range n.patternChildren {
-		if c.expr == expr {
+		if c.seg.key == key {
 			return c
 		}
 	}
 	return nil
 }
 
-// matchPattern returns the first pattern child, from index from on, whose regexp matches the path segment that starts
-// search, and the length of that segment. A segment ends before the next slash and is never empty.
-func (n *node) matchPattern(search string, from int) (*node, int) {
+// matchPattern returns the first pattern child, from index from on, that matches the path segment that starts
+// search, and the length of that segment. It sets the child's values in values. A segment ends before the next slash
+// and is never empty.
+func (n *node) matchPattern(search string, from int, values PathValues) (*node, int) {
 	end := strings.IndexByte(search, '/')
 	if end < 0 {
 		end = len(search)
@@ -859,11 +872,31 @@ func (n *node) matchPattern(search string, from int) (*node, int) {
 		return nil, 0
 	}
 	for _, c := range n.patternChildren[from:] {
-		if c.re.MatchString(search[:end]) {
+		if c.seg.match(search[:end], end == len(search), values) {
 			return c, end
 		}
 	}
 	return nil, 0
+}
+
+// unwind returns the param index and the search index of a request before it entered node n, from those after it:
+// a static node consumed its prefix, a param or any node one value, and a pattern node its k values and its literal
+// text (premise P5: no other state is needed).
+func (n *node) unwind(pathValues PathValues, paramIndex, searchIndex int) (int, int) {
+	switch n.kind {
+	case staticKind:
+		return paramIndex, searchIndex - len(n.prefix)
+	case patternKind:
+		searchIndex -= n.seg.literalLen
+		for range n.seg.captures {
+			paramIndex--
+			searchIndex -= len(pathValues[paramIndex].Value)
+		}
+		return paramIndex, searchIndex
+	default:
+		paramIndex--
+		return paramIndex, searchIndex - len(pathValues[paramIndex].Value)
+	}
 }
 
 func (n *node) addStaticChild(c *node) {
@@ -883,12 +916,7 @@ func hasPendingInlineVerbSplit(n *node, path string, searchIndex, paramIndex int
 		if n.hasColonChild && searchIndex < len(path) && path[searchIndex] == ':' {
 			return true
 		}
-		if n.kind == staticKind {
-			searchIndex -= len(n.prefix)
-		} else {
-			paramIndex--
-			searchIndex -= len(pathValues[paramIndex].Value)
-		}
+		paramIndex, searchIndex = n.unwind(pathValues, paramIndex, searchIndex)
 	}
 	return false
 }
@@ -934,8 +962,8 @@ func (n *node) findStaticChild(l byte) *node {
 // findChildWithLabel returns the child for the tree path byte l, or for marker when a parameter sits there.
 func (n *node) findChildWithLabel(l byte, marker *treeMarker) *node {
 	if marker != nil {
-		if marker.expr != "" {
-			return n.findPatternChild(marker.expr)
+		if marker.seg != nil {
+			return n.findPatternChild(marker.seg.key)
 		}
 		return n.paramChild
 	}
@@ -1070,14 +1098,12 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 		}
 
 		// restore search to value it was before we move to current node we are backtracking from.
-		if previous.kind == staticKind {
-			searchIndex -= len(previous.prefix)
-		} else {
-			paramIndex--
-			// pattern/param/any node prefixes are a single marker byte, so restore searchIndex
-			// from the value stored for that param instead
-			searchIndex -= len(pathValues[paramIndex].Value)
-			pathValues[paramIndex].Value = ""
+		// pattern/param/any node prefixes are a single marker byte, so searchIndex is restored
+		// from the values stored for that node instead, and those values are cleared
+		end := paramIndex
+		paramIndex, searchIndex = previous.unwind(pathValues, paramIndex, searchIndex)
+		for i := paramIndex; i < end; i++ {
+			pathValues[i].Value = ""
 		}
 		search = path[searchIndex:]
 		return
@@ -1153,12 +1179,11 @@ func (r *DefaultRouter) Route(c *Context) HandlerFunc {
 		patternFrom = 0
 
 	Pattern:
-		// Pattern nodes, in order: each matches the next path segment against its regexp
+		// Pattern nodes, in order: each matches the rest of the path segment and sets its k values
 		if patternFrom < len(currentNode.patternChildren) {
-			if child, end := currentNode.matchPattern(search, patternFrom); child != nil {
+			if child, end := currentNode.matchPattern(search, patternFrom, pathValues[paramIndex:]); child != nil {
 				currentNode = child
-				pathValues[paramIndex].Value = search[:end]
-				paramIndex++
+				paramIndex += child.seg.captures
 				search = search[end:]
 				searchIndex += end
 				continue

@@ -58,6 +58,15 @@ func BenchmarkServeHTTP_Constrained(b *testing.B) {
 	benchServe(b, e, req)
 }
 
+// BenchmarkServeHTTP_Compound routes a segment of two constrained parameters and literal text, as MX Code's commit
+// patch route.
+func BenchmarkServeHTTP_Compound(b *testing.B) {
+	e := New()
+	e.GET("/commit/{sha:[a-f0-9]{4,64}}.{kind:diff|patch}", func(c *Context) error { return c.NoContent(http.StatusOK) })
+	req := httptest.NewRequest(http.MethodGet, "/commit/abcd.patch", nil)
+	benchServe(b, e, req)
+}
+
 // benchObserved is the request of BenchmarkServeHTTP_Static or _Param with Config.Observer on and a sink that
 // keeps nothing, so that the difference between the two is the observer's cost per request.
 func benchObserved(b *testing.B, route, path string) {
