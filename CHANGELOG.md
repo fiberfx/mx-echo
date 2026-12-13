@@ -1,5 +1,13 @@
 # Changelog
 
+## MX Echo v7.2.1 — 2026-12-13
+
+One routing fix, found by MX Code's router differential.
+
+- `code.jonnify.com/mx-echo/v7`: Fixed: `DefaultRouter` routes a request whose path a wildcard route matches but whose method it lacks to a route of an ancestor that serves the method, as `net/http` and chi do; up to v7.2.0 the answer was 405. With `GET /w/raw/*` and `POST /w/*`, `POST /w/raw/x` now reaches `POST /w/*` with `*` = `raw/x`. A request that no route serves for its method is still 405. 0 allocations per request.
+- `code.jonnify.com/mx-echo/ownerstore/v7`: requires `code.jonnify.com/mx-echo/v7` v7.2.1; no other change.
+- `code.jonnify.com/mx-echo/middleware/ratemem/v7`: requires `code.jonnify.com/mx-echo/v7` v7.2.1; no other change.
+
 ## MX Echo v7.2.0 — 2026-12-13
 
 The router takes MX Code's path grammar: brace parameters, with a regular expression or without, alone or sharing a segment with literal text. Every v7.1.1 route keeps its behaviour, except that a route path holding `{` now means a parameter.

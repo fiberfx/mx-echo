@@ -3,7 +3,7 @@ module code.jonnify.com/mx-echo/middleware/ratemem/v7
 go 1.27.4
 
 require (
-	code.jonnify.com/mx-echo/v7 v7.2.0
+	code.jonnify.com/mx-echo/v7 v7.2.1
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/time v0.15.0
 )
