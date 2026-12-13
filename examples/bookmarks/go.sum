@@ -1,9 +1,9 @@
-code.jonnify.com/mx-echo/middleware/ratemem/v7 v7.2.0 h1:m8Iqj8hL5wNoj1ScxQARvRhh3gdYxj4GZeEEhp3mvMM=
-code.jonnify.com/mx-echo/middleware/ratemem/v7 v7.2.0/go.mod h1:9m/P8k0ILcwgc5AFwWBCVtscJb/o4MmGCEg0L1hBwp0=
-code.jonnify.com/mx-echo/ownerstore/v7 v7.2.0 h1:KbriWDC+8glqXeHbQKgyO45mmwt+2hWz5WTuxKRW1Ws=
-code.jonnify.com/mx-echo/ownerstore/v7 v7.2.0/go.mod h1:bt9KSS7jxqGC1ST05YbsZgB3YCvpmLF3aFJmEsAYaiA=
-code.jonnify.com/mx-echo/v7 v7.2.0 h1:iQn+bTOvoicVRaCROqJJi4VruRCoFSFrXYmF549X3Gk=
-code.jonnify.com/mx-echo/v7 v7.2.0/go.mod h1:DgnlrqQZV86ZpYzTdFA2bzPjrQO3aPdVIeUHZ3ifAwA=
+code.jonnify.com/mx-echo/middleware/ratemem/v7 v7.2.1 h1:OWemV9tC9Hs8TnyVC0zWyTDPVTFXX4f7ThS4V5Laj2A=
+code.jonnify.com/mx-echo/middleware/ratemem/v7 v7.2.1/go.mod h1:eAbWrdvx2GQPPnYVtUkb4OKqXBy6CYUhvK/qeKChMbk=
+code.jonnify.com/mx-echo/ownerstore/v7 v7.2.1 h1:Wpd1LpqgQ0gjwtOQ22Wh4gMcp8WvrBep5NMXHri3OO4=
+code.jonnify.com/mx-echo/ownerstore/v7 v7.2.1/go.mod h1:QgPrbNa+BGgYl6fjg01Q4HyBY/E4PAZfSmEcTHkd3us=
+code.jonnify.com/mx-echo/v7 v7.2.1 h1:C+X08AGwiU/IiCLUyFBJbvdcCVLXS+X60dBq7H6Jaoo=
+code.jonnify.com/mx-echo/v7 v7.2.1/go.mod h1:DgnlrqQZV86ZpYzTdFA2bzPjrQO3aPdVIeUHZ3ifAwA=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=

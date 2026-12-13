@@ -1,4 +1,4 @@
-# bookmarks: a read-later service on MX Echo v7.2.0
+# bookmarks: a read-later service on MX Echo v7.2.1
 
 A small JSON API that a real service could start from. It shows the parts of MX Echo working together:
 
@@ -7,7 +7,7 @@ A small JSON API that a real service could start from. It shows the parts of MX 
 - **`code.jonnify.com/mx-echo/middleware/ratemem/v7`**: a token bucket per client IP limits writes (`POST`, `PUT`) through `middleware.RateLimiter(ratemem.NewWithConfig(...))`; a denied write is a 429 problem, and reads are not limited.
 - **`code.jonnify.com/mx-echo/v7/reqid`**: Ecd IDs of kind `itm` for bookmarks and `sto` for the store (the `mxe` rows of the kind registry), minted by a detached minter.
 
-It is its own module and requires the **published** releases (`v7.2.0` of the three modules) with no `replace`. A green build and test here is a consumer's check of the release.
+It is its own module and requires the **published** releases (`v7.2.1` of the three modules) with no `replace`. A green build and test here is a consumer's check of the release.
 
 ## Run
 
