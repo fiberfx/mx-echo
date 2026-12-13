@@ -110,6 +110,8 @@ func (a *App) Handler() *echo.Echo {
 	e.POST("/bookmarks", a.create, writes)
 	e.GET("/bookmarks", a.list)
 	e.GET("/bookmarks/:id", a.get)
+	// One path segment holds the id and the format: brace parameters with literal text between them (v7.2.0).
+	e.GET("/bookmarks/{id}.{format:md|url}", a.export)
 	e.PUT("/bookmarks/:id", a.update, writes)
 	return e
 }
@@ -331,4 +333,40 @@ func contains(xs []string, x string) bool {
 		}
 	}
 	return false
+}
+
+var mdTitle = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `]`, `\]`)
+
+var mdURL = strings.NewReplacer("<", "%3C", ">", "%3E")
+
+// export answers one bookmark as a file to save: .md is a Markdown link, .url an Internet shortcut that desktop
+// browsers open. The router matches the format against md|url, so any other suffix never reaches this handler.
+func (a *App) export(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	it, ok, err := a.store.Get(c.Request().Context(), id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return problem(http.StatusNotFound, "no bookmark with this id")
+	}
+	b, err := view(it.ID, it.Rev, it.Value)
+	if err != nil {
+		return err
+	}
+	format := c.Param("format")
+	h := c.Response().Header()
+	h.Set("ETag", strconv.Quote(strconv.FormatUint(b.Rev, 10)))
+	h.Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", b.ID+"."+format))
+	if format == "url" {
+		return c.Blob(http.StatusOK, "application/internet-shortcut", []byte("[InternetShortcut]\r\nURL="+b.URL+"\r\n"))
+	}
+	title := b.Title
+	if title == "" {
+		title = b.URL
+	}
+	return c.Blob(http.StatusOK, "text/markdown; charset=utf-8", []byte("["+mdTitle.Replace(title)+"](<"+mdURL.Replace(b.URL)+">)\n"))
 }

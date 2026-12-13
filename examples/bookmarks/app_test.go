@@ -271,3 +271,42 @@ func TestWritesAreLimitedPerClient(t *testing.T) {
 		t.Fatalf("another client: %d, want 201", w.Code)
 	}
 }
+
+// The export route puts two parameters in one path segment, {id}.{format:md|url}, beside GET /bookmarks/:id.
+func TestExportAsMarkdownAndShortcut(t *testing.T) {
+	f := newFixture(t)
+	w := f.do("POST", "/bookmarks", `{"url":"https://go.dev/doc/","title":"Go [docs]"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body.String())
+	}
+	b := decode[Bookmark](t, w)
+
+	md := f.do("GET", "/bookmarks/"+b.ID+".md", "")
+	if md.Code != http.StatusOK || md.Body.String() != "[Go \\[docs\\]](<https://go.dev/doc/>)\n" ||
+		md.Header().Get("Content-Type") != "text/markdown; charset=utf-8" || md.Header().Get("ETag") != `"1"` ||
+		md.Header().Get("Content-Disposition") != `attachment; filename="`+b.ID+`.md"` {
+		t.Fatalf("md: %d %q %v", md.Code, md.Body.String(), md.Header())
+	}
+	u := f.do("GET", "/bookmarks/"+b.ID+".url", "")
+	if u.Code != http.StatusOK || u.Body.String() != "[InternetShortcut]\r\nURL=https://go.dev/doc/\r\n" ||
+		u.Header().Get("Content-Type") != "application/internet-shortcut" {
+		t.Fatalf("url: %d %q %v", u.Code, u.Body.String(), u.Header())
+	}
+	// The plain read still answers JSON at the same node.
+	if g := f.do("GET", "/bookmarks/"+b.ID, ""); g.Code != http.StatusOK || decode[Bookmark](t, g).ID != b.ID {
+		t.Fatalf("get beside export: %d %s", g.Code, g.Body.String())
+	}
+
+	ids, _ := newMinter()
+	absent, _ := ids.MintKind("itm")
+	wantProblem(t, f.do("GET", "/bookmarks/"+absent.String()+".md", ""), http.StatusNotFound, "no bookmark")
+	// A format outside md|url fails the pattern, so :id takes the whole segment and it is not an Ecd ID.
+	wantProblem(t, f.do("GET", "/bookmarks/"+b.ID+".json", ""), http.StatusBadRequest, "id:")
+	wantProblem(t, f.do("GET", "/bookmarks/"+b.ID+".mdx", ""), http.StatusBadRequest, "id:")
+	// Matching is per method: export has no PUT, so PUT falls through to PUT /bookmarks/:id, whose id "<id>.md" is
+	// not an Ecd ID, and nothing is written.
+	wantProblem(t, f.do("PUT", "/bookmarks/"+b.ID+".md", `{"url":"https://example.com"}`, "If-Match", `"1"`), http.StatusBadRequest, "id:")
+	if n := f.rows(); n != 1 {
+		t.Fatalf("rows after the PUT: %d, want 1", n)
+	}
+}
