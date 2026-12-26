@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## MX Echo v7.3.0 — 2026-12-26
+
+One package is added and nothing else changes: `service` holds the start, the stop, the loopback rules and the JSON answers that small services copied from each other.
 
 - `code.jonnify.com/mx-echo/v7`: Added: package `service`, which runs a small service with one call over any `http.Handler` ([example](README.md#run-a-small-service-with-one-call)). `Config.Run` binds the address, names and observes each request, drains before fv's kill, runs and stops `Config.Work`, and returns the exit status (0 drained, 1 failed, 2 forced); `Signals` is the context to give it. `LoopbackPort` and `HostGuard` hold a service to this machine. `HandlerFunc`, `Refusal`, `Refuse`, `Unavailable`, `WriteError`, `WriteJSON`, `ReadJSON` and `ReadEmpty` read and answer JSON, and show a client only the reasons written for it. Nothing else changes, and the root package does not import it.
+- `code.jonnify.com/mx-echo/ownerstore/v7`: requires `code.jonnify.com/mx-echo/v7` v7.3.0; no other change.
+- `code.jonnify.com/mx-echo/middleware/ratemem/v7`: requires `code.jonnify.com/mx-echo/v7` v7.3.0; no other change.
 
 ## MX Echo v7.2.1 — 2026-12-13
 

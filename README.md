@@ -6,21 +6,21 @@
 
 MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the v5.4.7 fixes adapted to v7. Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were.
 
-The minimum Go version is **1.27.4**. The latest release is **v7.2.1**.
+The minimum Go version is **1.27.4**. The latest release is **v7.3.0**.
 
 ## Install
 
 **HTTP.** The router and middleware need only the root module, `code.jonnify.com/mx-echo/v7`. It has no SQLite dependency. Run this command in the directory containing your application's `go.mod`.
 
 ```sh
-go get code.jonnify.com/mx-echo/v7@v7.2.1
+go get code.jonnify.com/mx-echo/v7@v7.3.0
 ```
 
 Add the imports from the HTTP example below, then run `go mod tidy` in your application.
 
 **Optional SQLite storage.** Import `code.jonnify.com/mx-echo/ownerstore/v7` from its own module. To try it from source, [add the store to your workspace](#develop-with-an-application).
 
-**In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.2.1`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
+**In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.3.0`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
 
 Before each release, the offline release trial (`rows/trial-proxy.sh`) serves all three modules on a local Go proxy.
 
@@ -104,7 +104,7 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7/observe` | Describe one finished request as a value, write it as JSON and hand it to a sink |
 | `code.jonnify.com/mx-echo/v7/observe/stdhttp` | Name and observe the requests of any `http.Handler`, with the standard mux's pattern |
 | `code.jonnify.com/mx-echo/v7/fibervisor` | Read the attempt the fv supervisor gave the process, state the build, and write observations as JSON lines |
-| `code.jonnify.com/mx-echo/v7/service` (unreleased) | [Run a small service with one call](#run-a-small-service-with-one-call): start, stop, exit status, the loopback rules, and reading and answering JSON |
+| `code.jonnify.com/mx-echo/v7/service` (since v7.3.0) | [Run a small service with one call](#run-a-small-service-with-one-call): start, stop, exit status, the loopback rules, and reading and answering JSON |
 | `code.jonnify.com/mx-echo/v7/middleware` | HTTP middleware, including request logging, recovery, compression and the rate limiter with its store interfaces |
 | `code.jonnify.com/mx-echo/middleware/ratemem/v7` (separate module, since v7.1.0) | Keep a token bucket per identifier in this process using `golang.org/x/time/rate` |
 | `code.jonnify.com/mx-echo/v7/echotest` | Request contexts, response recorders and fixtures for handler tests |
@@ -115,7 +115,7 @@ The root module also holds `ecd/problem`, `ecd/problem/echoadapter` and `ecd/red
 
 ## Run a small service with one call
 
-Package `service` holds what small services wrote again around their routes. It composes `server`, `observe/stdhttp`, `fibervisor` and `outcome`, takes any `http.Handler`, and names no Echo type. It is not in a release yet.
+Package `service` (since v7.3.0) holds what small services wrote again around their routes. It composes `server`, `observe/stdhttp`, `fibervisor` and `outcome`, takes any `http.Handler`, and names no Echo type.
 
 ```go
 package main
