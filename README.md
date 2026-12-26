@@ -104,13 +104,61 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7/observe` | Describe one finished request as a value, write it as JSON and hand it to a sink |
 | `code.jonnify.com/mx-echo/v7/observe/stdhttp` | Name and observe the requests of any `http.Handler`, with the standard mux's pattern |
 | `code.jonnify.com/mx-echo/v7/fibervisor` | Read the attempt the fv supervisor gave the process, state the build, and write observations as JSON lines |
+| `code.jonnify.com/mx-echo/v7/service` (unreleased) | [Run a small service with one call](#run-a-small-service-with-one-call): start, stop, exit status, the loopback rules, and reading and answering JSON |
 | `code.jonnify.com/mx-echo/v7/middleware` | HTTP middleware, including request logging, recovery, compression and the rate limiter with its store interfaces |
 | `code.jonnify.com/mx-echo/middleware/ratemem/v7` (separate module, since v7.1.0) | Keep a token bucket per identifier in this process using `golang.org/x/time/rate` |
 | `code.jonnify.com/mx-echo/v7/echotest` | Request contexts, response recorders and fixtures for handler tests |
 
-The root package imports neither `fibervisor` nor `observe/stdhttp`, and reads no fv environment. A test holds that rule for every package the root imports.
+The root package imports none of `fibervisor`, `observe/stdhttp` and `service`, and reads no fv environment. A test holds that rule for every package the root imports.
 
 The root module also holds `ecd/problem`, `ecd/problem/echoadapter` and `ecd/redact`, documented in [ecd/README.md](ecd/README.md).
+
+## Run a small service with one call
+
+Package `service` holds what small services wrote again around their routes. It composes `server`, `observe/stdhttp`, `fibervisor` and `outcome`, takes any `http.Handler`, and names no Echo type. It is not in a release yet.
+
+```go
+package main
+
+import (
+	"net/http"
+	"os"
+
+	"code.jonnify.com/mx-echo/v7/service"
+)
+
+type greeting struct {
+	Name string `json:"name"`
+}
+
+func greet(w http.ResponseWriter, r *http.Request) error {
+	var in greeting
+	if err := service.ReadJSON(w, r, 4<<10, &in); err != nil {
+		return err
+	}
+	if in.Name == "" {
+		return service.Refuse(http.StatusUnprocessableEntity, "name is missing")
+	}
+	return service.WriteJSON(w, http.StatusCreated, map[string]string{"text": "hello, " + in.Name})
+}
+
+func main() {
+	ctx, cancel := service.Signals()
+	defer cancel()
+	mux := http.NewServeMux()
+	mux.Handle("POST /api/greetings", service.HandlerFunc(greet))
+	os.Exit(service.Config{Address: "127.0.0.1:8080"}.Run(ctx, service.HostGuard(mux)))
+}
+```
+
+- **One start.** `Config.Run` writes the bound address to standard output once it accepts connections, then its log as JSON lines. Standard error holds one line per finished request.
+- **One stop.** It drains when the context ends. Under fv the drain ends before fv's kill, so a held request ends the service with status 2 instead of being killed.
+- **One exit status.** 0 after a drained stop, 2 after a forced one, 1 when the service could not serve or its work failed.
+- **Work beside the server.** `Config.Work` runs a worker loop once the address is bound. The stop cancels it and waits for it. An error it returns ends the service, so a service whose work is dead does not look healthy.
+- **This machine only.** `LoopbackPort` refuses an address that other hosts could reach, and `HostGuard` refuses a request whose Host is not this machine's, as a page with a rebound DNS name sends it. `Run` applies neither by itself.
+- **JSON.** `HandlerFunc` answers the error a handler returns. The client reads the reason of a `Refusal` and nothing of any other error: `Unavailable(err)` is a 503 that hides its cause. `ReadJSON` refuses unknown fields, a second value and a body over the limit.
+
+The package does not serve pages or assets, terminate TLS, or answer problem details (`ecd/problem` does). A service that needs another composition uses the packages below it, as [examples/reference](examples/reference/) does.
 
 ## Run under the fv supervisor (opt-in)
 

@@ -164,6 +164,11 @@ jobs:
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
+  mod-service:
+    argv: [go, test, ./service]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   mod-ownerstore:
     argv: [go, -C, ownerstore, test, ./...]
     env: {GOWORK: "off"}
@@ -272,6 +277,7 @@ workflows:
       - {id: middleware, job: mod-middleware}
       - {id: echotest, job: mod-echotest}
       - {id: fibervisor, job: mod-fibervisor}
+      - {id: service, job: mod-service}
       - {id: ownerstore, job: mod-ownerstore}
       - {id: middleware-ratemem, job: mod-middleware-ratemem}
   optin:

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `code.jonnify.com/mx-echo/v7`: Added: package `service`, which runs a small service with one call over any `http.Handler` ([example](README.md#run-a-small-service-with-one-call)). `Config.Run` binds the address, names and observes each request, drains before fv's kill, runs and stops `Config.Work`, and returns the exit status (0 drained, 1 failed, 2 forced); `Signals` is the context to give it. `LoopbackPort` and `HostGuard` hold a service to this machine. `HandlerFunc`, `Refusal`, `Refuse`, `Unavailable`, `WriteError`, `WriteJSON`, `ReadJSON` and `ReadEmpty` read and answer JSON, and show a client only the reasons written for it. Nothing else changes, and the root package does not import it.
+
 ## MX Echo v7.2.1 — 2026-12-13
 
 One routing fix, found by MX Code's router differential.

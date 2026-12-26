@@ -18,6 +18,7 @@ Open the module root in GoLand or use the Go tools from that directory. The modu
 | Request and response state | `context.go`, `response.go` |
 | Standalone string conversion | `bind/` |
 | HTTP listener, TLS and shutdown | `server/`, with the root adapter in `server.go` |
+| One call that runs a small service over any `http.Handler`, loopback rules, JSON in and out | `service/` (imports no Echo type; `service/imports_test.go` holds the list) |
 | Body and parameter binding | `bind.go`, `binder.go`, `binder_generic.go` |
 | Middleware implementations | `middleware/` |
 | Public testing helpers | `echotest/` |
