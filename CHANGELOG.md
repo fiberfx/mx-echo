@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## MX Echo v7.5.0 — 2026-12-28
+
+Package `site` serves a built page with one set of rules for caching, tags, compressed files and private names. Nothing that v7.4.0 had changes.
 
 - `code.jonnify.com/mx-echo/v7`: Added: package `site`, which serves the built page of a web application over any `http.Handler` ([example](README.md#serve-a-built-page)). `Dir` serves a directory and follows a symbolic link that a publish step repoints, `FS` serves an `embed.FS` without a copy in memory. Each file has a tag made of its content, one of three cache rules, and its `.br` or `.gz` file when the client accepts it; hidden names and the addresses of compressed files are 404. `Options.Routes` answers the page's own paths with `index.html`, and `Policy` makes a Content-Security-Policy that admits the page's inline scripts by hash.
+- `code.jonnify.com/mx-echo/ownerstore/v7`: requires `code.jonnify.com/mx-echo/v7` v7.5.0; no other change.
+- `code.jonnify.com/mx-echo/middleware/ratemem/v7`: requires `code.jonnify.com/mx-echo/v7` v7.5.0; no other change.
 
 ## MX Echo v7.4.0 — 2026-12-27
 

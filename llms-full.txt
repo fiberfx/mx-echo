@@ -367,7 +367,7 @@ service.ReadJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) err
 service.ReadEmpty(w http.ResponseWriter, r *http.Request, limit int64) error       // no body, or {}
 ```
 
-## site package (unreleased, in no release up to v7.4.0)
+## site package (since v7.5.0)
 
 The files of one built tree over any `http.Handler`. See [the example](README.md#serve-a-built-page).
 

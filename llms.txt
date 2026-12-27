@@ -20,7 +20,7 @@ Open the directory containing `go.mod` and run `go list ./...` or `go test ./...
 - [Route metadata](README.md#use-route-metadata) is available separately from `code.jonnify.com/mx-echo/v7/route`. The alias `echo.RouteInfo` refers to `route.Info`, so reflection reports the name `Info`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` keep their names. All four types are defined in `route`.
 - [Rate limiting](README.md#choose-a-rate-limiter-store) requires a store. Keep custom stores in `middleware.RateLimiter(store)`. For the memory store, import `code.jonnify.com/mx-echo/middleware/ratemem/v7`. v7.0.3 and earlier use `middleware.NewRateLimiterMemoryStore`; from v7.1.0 use `ratemem.New` or `ratemem.NewWithConfig`.
 
-## Unreleased: package `site`
+## Added in v7.5.0: package `site`
 
 [Serve a built page](README.md#serve-a-built-page): `mux.Handle("/", site.Dir("dist", site.Options{Routes: true}))` serves the tree of `mx build --bundle` with cache rules, content tags and compressed files. Use it in place of `http.FileServer` and hand-written fallbacks to `index.html`.
 
