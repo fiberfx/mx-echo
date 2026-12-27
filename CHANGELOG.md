@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `code.jonnify.com/mx-echo/v7`: Added: package `site`, which serves the built page of a web application over any `http.Handler` ([example](README.md#serve-a-built-page)). `Dir` serves a directory and follows a symbolic link that a publish step repoints, `FS` serves an `embed.FS` without a copy in memory. Each file has a tag made of its content, one of three cache rules, and its `.br` or `.gz` file when the client accepts it; hidden names and the addresses of compressed files are 404. `Options.Routes` answers the page's own paths with `index.html`, and `Policy` makes a Content-Security-Policy that admits the page's inline scripts by hash.
+
 ## MX Echo v7.4.0 — 2026-12-27
 
 A request's line says when it began, how long it took and whose flow it is, and goes to fv's call channel where there is one. Package `service` is stricter about what a client reads and who may write to it.

@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: © 2026 Jonnify
+
+package site_test
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// checkImports holds the rule that a non-test file of this package imports the standard library only.
+func checkImports(filename string, src any) error {
+	f, err := parser.ParseFile(token.NewFileSet(), filename, src, parser.ImportsOnly)
+	if err != nil {
+		return err
+	}
+	for _, imp := range f.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			return err
+		}
+		if first, _, _ := strings.Cut(path, "/"); strings.Contains(first, ".") {
+			return fmt.Errorf("%s imports %s", filename, path)
+		}
+	}
+	return nil
+}
+
+func TestImports(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		checked++
+		if err := checkImports(name, nil); err != nil {
+			t.Error(err)
+		}
+	}
+	if checked == 0 {
+		t.Error("no file was checked")
+	}
+}
+
+func TestImportsViolation(t *testing.T) {
+	for _, path := range []string{"code.jonnify.com/mx-echo/v7/service", "github.com/andybalholm/brotli"} {
+		if checkImports("planted.go", "package site\n\nimport _ \""+path+"\"\n") == nil {
+			t.Errorf("an import of %s passed the check", path)
+		}
+	}
+}

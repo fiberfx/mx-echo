@@ -367,6 +367,25 @@ service.ReadJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) err
 service.ReadEmpty(w http.ResponseWriter, r *http.Request, limit int64) error       // no body, or {}
 ```
 
+## site package (unreleased, in no release up to v7.4.0)
+
+The files of one built tree over any `http.Handler`. See [the example](README.md#serve-a-built-page).
+
+```go
+import "code.jonnify.com/mx-echo/v7/site"
+
+site.Dir(dir string, o site.Options) *site.Site             // opened on each request; may be a link that a publish step repoints
+site.FS(fsys fs.FS, o site.Options) *site.Site              // an embed.FS, served where it lies
+site.Options{Routes, Encoded, Policy}                       // Routes: unknown paths without a dot answer index.html
+(*site.Site).ServeHTTP(w, r)                                // / is index.html, /docs/ is docs/index.html
+(*site.Site).File(w, r, name string)                        // one file, for a server that routes for itself
+(*site.Site).Index() ([]byte, error)                        // index.html; the error wraps ErrNoIndex when it is not there
+
+site.CacheControl(name string) string                       // no-cache for a page, a year for assets/x-HASH.ext, else a minute
+site.ContentType(name string) string                        // by extension, the same on every machine
+site.Policy(html []byte, directives ...string) string       // a Content-Security-Policy with the page's inline scripts by hash
+```
+
 ## Virtual host
 
 ```go

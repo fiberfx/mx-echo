@@ -105,11 +105,12 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7/observe/stdhttp` | Name and observe the requests of any `http.Handler`, with the standard mux's pattern |
 | `code.jonnify.com/mx-echo/v7/fibervisor` | Read the attempt the fv supervisor gave the process, state the build, and write observations as JSON lines |
 | `code.jonnify.com/mx-echo/v7/service` (since v7.3.0) | [Run a small service with one call](#run-a-small-service-with-one-call): start, stop, exit status, the loopback rules, and reading and answering JSON |
+| `code.jonnify.com/mx-echo/v7/site` (unreleased) | [Serve a built page](#serve-a-built-page): cache rules, content tags, compressed files, private names and a page policy over any `http.Handler` |
 | `code.jonnify.com/mx-echo/v7/middleware` | HTTP middleware, including request logging, recovery, compression and the rate limiter with its store interfaces |
 | `code.jonnify.com/mx-echo/middleware/ratemem/v7` (separate module, since v7.1.0) | Keep a token bucket per identifier in this process using `golang.org/x/time/rate` |
 | `code.jonnify.com/mx-echo/v7/echotest` | Request contexts, response recorders and fixtures for handler tests |
 
-The root package imports none of `fibervisor`, `observe/stdhttp` and `service`, and reads no fv environment. A test holds that rule for every package the root imports.
+The root package imports none of `fibervisor`, `observe/stdhttp`, `service` and `site`, and reads no fv environment. A test holds that rule for every package the root imports.
 
 The root module also holds `ecd/problem`, `ecd/problem/echoadapter` and `ecd/redact`, documented in [ecd/README.md](ecd/README.md).
 
@@ -158,7 +159,52 @@ func main() {
 - **This machine only.** `LoopbackPort` refuses an address that other hosts could reach, and `HostGuard` refuses a request whose Host is not this machine's, as a page with a rebound DNS name sends it, and (since v7.4.0) a write that a page of another origin made the browser send. `Run` applies neither by itself; it refuses an empty address (since v7.4.0), which would listen on every interface.
 - **JSON.** `HandlerFunc` answers the error a handler returns. The client reads the reason of a `Refusal` and nothing of any other error: `Unavailable(err)` is a 503 that hides its cause. `ReadJSON` refuses unknown fields, a second value and a body over the limit, and says what is wrong with the body in words of its own.
 
-The package does not serve pages or assets, terminate TLS, or answer problem details (`ecd/problem` does). A service that needs another composition uses the packages below it, as [examples/reference](examples/reference/) does.
+The package does not serve pages or assets ([package `site`](#serve-a-built-page) does), terminate TLS, or answer problem details (`ecd/problem` does). A service that needs another composition uses the packages below it, as [examples/reference](examples/reference/) does.
+
+## Serve a built page
+
+Package `site` serves the files of one built tree, such as the `dist/` that `mx build --bundle` writes. It needs the standard library only and names no Echo type. It is not in a release yet.
+
+```go
+package main
+
+import (
+	"net/http"
+	"os"
+
+	"code.jonnify.com/mx-echo/v7/service"
+	"code.jonnify.com/mx-echo/v7/site"
+)
+
+func main() {
+	ctx, cancel := service.Signals()
+	defer cancel()
+	page := site.Dir("dist", site.Options{
+		Routes: true,
+		Policy: func(html []byte) string { return site.Policy(html, "style-src 'self'") },
+	})
+	mux := http.NewServeMux()
+	mux.Handle("/", page)
+	os.Exit(service.Config{Address: "127.0.0.1:8080"}.Run(ctx, service.HostGuard(mux)))
+}
+```
+
+- **Two sources.** `site.Dir` opens the directory on each request. It may be a symbolic link that a publish step points at a new tree, and it may be missing at the start: the page then answers 503 until it is there. `site.FS` serves an `embed.FS` or another `fs.FS` without a copy of its files in memory.
+- **Caching.** A page is asked for again each time and answered with 304 when it is the same. A file below `assets/` with a content hash in its name is kept for a year, any other file for a minute. The tag of a file comes from its content, so it is the same on every machine.
+- **Compressed files.** The build writes `app.js.br` and `app.js.gz` beside `app.js`, or below a folder of their own (`Options.Encoded`). The client gets the one it accepts and likes best. Nothing is compressed on a request.
+- **Paths of the page.** With `Options.Routes`, a path that names no file is answered with `index.html`, so the page's own routes work when they are opened directly. A missing `/assets/app.js` stays a 404.
+- **Private names.** A name with a segment that starts with a dot is a 404, and so is the address of a compressed file. No name and no symbolic link leads out of a directory.
+- **Page policy.** `site.Policy` makes a Content-Security-Policy that admits the inline scripts the page holds, each by its hash, and no other. A page has none unless `Options.Policy` is set.
+- **Your own rules.** A `Cache-Control`, `Content-Type` or `Content-Security-Policy` that the handler set before the call stays. `Site.File` answers one file for a server that routes for itself:
+
+```go
+e.GET("/assets/*", func(c *echo.Context) error {
+	page.File(c.Response(), c.Request(), "assets/"+c.Param("*"))
+	return nil
+})
+```
+
+The package does not compress, bundle or watch files, and does not proxy to `mx dev`. `middleware.Static` stays as it is, for a server that needs its folder listing or its place in an Echo chain.
 
 ## Run under the fv supervisor (opt-in)
 

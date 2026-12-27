@@ -19,6 +19,7 @@ Open the module root in GoLand or use the Go tools from that directory. The modu
 | Standalone string conversion | `bind/` |
 | HTTP listener, TLS and shutdown | `server/`, with the root adapter in `server.go` |
 | One call that runs a small service over any `http.Handler`, loopback rules, JSON in and out | `service/` (imports no Echo type; `service/imports_test.go` holds the list) |
+| Serving a built page: cache rules, content tags, compressed files, private names, page policy | `site/` (imports the standard library only; `site/imports_test.go` holds the rule) |
 | Body and parameter binding | `bind.go`, `binder.go`, `binder_generic.go` |
 | Middleware implementations | `middleware/` |
 | Public testing helpers | `echotest/` |
