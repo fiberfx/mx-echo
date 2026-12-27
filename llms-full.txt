@@ -381,9 +381,9 @@ site.Options{Routes, Encoded, Policy}                       // Routes: unknown p
 (*site.Site).File(w, r, name string)                        // one file, for a server that routes for itself
 (*site.Site).Index() ([]byte, error)                        // index.html; the error wraps ErrNoIndex when it is not there
 
-site.CacheControl(name string) string                       // no-cache for a page, a year for assets/x-HASH.ext, else a minute
+site.CacheControl(name string) string                       // no-cache for a page, a year for assets/x-HASH.ext (a doubtful hash is none), else a minute
 site.ContentType(name string) string                        // by extension, the same on every machine
-site.Policy(html []byte, directives ...string) string       // a Content-Security-Policy with the page's inline scripts by hash
+site.Policy(html []byte, directives ...string) string       // a Content-Security-Policy with the page's inline scripts by hash; a directive given replaces its own
 ```
 
 ## Virtual host

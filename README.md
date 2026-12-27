@@ -190,11 +190,11 @@ func main() {
 ```
 
 - **Two sources.** `site.Dir` opens the directory on each request. It may be a symbolic link that a publish step points at a new tree, and it may be missing at the start: the page then answers 503 until it is there. `site.FS` serves an `embed.FS` or another `fs.FS` without a copy of its files in memory.
-- **Caching.** A page is asked for again each time and answered with 304 when it is the same. A file below `assets/` with a content hash in its name is kept for a year, any other file for a minute. The tag of a file comes from its content, so it is the same on every machine.
+- **Caching.** A page is asked for again each time and answered with 304 when it is the same. A file below `assets/` whose name ends in the hash of its content, as in `main-CSqQ-_HI.js` or `Inter-Bold-d1093da8.woff2`, is kept for a year, any other file for a minute. A name that only looks like one, as `Inter-SemiBold.woff2`, gets a minute; the rule knows no acronyms, so give a script or a style of your own no name such as `core-UIModule.js`. The tag comes from the bytes that are sent, so it is the same on every machine. It changes with each publish that changes the file; where a build sets fixed file times, this holds on Linux and macOS, whose file systems also note when a file changed.
 - **Compressed files.** The build writes `app.js.br` and `app.js.gz` beside `app.js`, or below a folder of their own (`Options.Encoded`). The client gets the one it accepts and likes best. Nothing is compressed on a request.
-- **Paths of the page.** With `Options.Routes`, a path that names no file is answered with `index.html`, so the page's own routes work when they are opened directly. A missing `/assets/app.js` stays a 404.
+- **Paths of the page.** With `Options.Routes`, a path that names no file, and has no dot in its last segment, is answered with `index.html`, so the page's own routes work when they are opened directly. A missing `/assets/app.js` stays a 404.
 - **Private names.** A name with a segment that starts with a dot is a 404, and so is the address of a compressed file. No name and no symbolic link leads out of a directory.
-- **Page policy.** `site.Policy` makes a Content-Security-Policy that admits the inline scripts the page holds, each by its hash, and no other. A page has none unless `Options.Policy` is set.
+- **Page policy.** `site.Policy` makes a Content-Security-Policy that admits the inline scripts the page holds, each by its hash, and no other. A directive you give takes the place of the policy's own of that name, and `script-src` keeps the page's scripts beside your sources. A page has no policy unless `Options.Policy` is set.
 - **Your own rules.** A `Cache-Control`, `Content-Type` or `Content-Security-Policy` that the handler set before the call stays. `Site.File` answers one file for a server that routes for itself:
 
 ```go

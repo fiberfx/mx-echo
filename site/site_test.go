@@ -144,12 +144,15 @@ func TestPaths(t *testing.T) {
 
 func TestFolderWithoutItsSlashIsRedirected(t *testing.T) {
 	s := site.FS(fstest.MapFS{
-		"docs/index.html": {Data: []byte("docs")}, "a:b/index.html": {Data: []byte("colon")}, "index.html": {Data: []byte("page")},
+		"docs/index.html": {Data: []byte("docs")}, "a:b/index.html": {Data: []byte("colon")}, "a/b c/index.html": {Data: []byte("deep")}, "index.html": {Data: []byte("page")},
 	}, site.Options{Routes: true})
-	for target, want := range map[string]string{"/docs": "./docs/", "/docs?q=1&r=%2F": "./docs/?q=1&r=%2F", "/a:b": "./a:b/"} {
+	for target, want := range map[string]string{"/docs": "./docs/", "/docs?q=1&r=%2F": "./docs/?q=1&r=%2F", "/a:b": "./a:b/", "/a%2Fb%20c": "./a%2Fb%20c/"} {
 		if res, _ := ask(t, s, "GET", target); res.StatusCode != 301 || res.Header.Get("Location") != want {
 			t.Errorf("GET %s = %d to %q, want 301 to %q", target, res.StatusCode, res.Header.Get("Location"), want)
 		}
+	}
+	if res, body := ask(t, s, "GET", "/a%2Fb%20c/"); res.StatusCode != 200 || body != "deep" {
+		t.Errorf("where the redirect leads = %d %q", res.StatusCode, body)
 	}
 	// Mounted below a prefix, the same address still leads there.
 	if res, _ := ask(t, http.StripPrefix("/app", s), "GET", "/app/docs"); res.Header.Get("Location") != "./docs/" {
@@ -203,8 +206,8 @@ func TestValidators(t *testing.T) {
 				t.Errorf("%s again = %d %q %v", coding, again.StatusCode, body, again.Header)
 			}
 		}
-		if tags["identity"] == tags["br"] || tags["br"] == tags["gzip"] {
-			t.Errorf("two encodings share a tag: %v", tags)
+		if strings.Contains(tags["identity"], "-") || !strings.HasSuffix(tags["br"], `-br"`) || !strings.HasSuffix(tags["gzip"], `-gz"`) {
+			t.Errorf("the tags do not name their encodings: %v", tags)
 		}
 		if res, body := ask(t, s, "GET", js, "Accept-Encoding", "gzip", "If-None-Match", tags["br"]); res.StatusCode != 200 || body != "GZ" {
 			t.Errorf("the tag of another encoding = %d %q", res.StatusCode, body)
@@ -230,8 +233,21 @@ func TestCacheControlAndType(t *testing.T) {
 		{"assets/main-CSqQ-_HI.js", year, "text/javascript; charset=utf-8"},
 		{"assets/deep/er/main-CDhU4O8k.mjs", year, "text/javascript; charset=utf-8"},
 		{"assets/main-d1093da8.css", year, "text/css; charset=utf-8"},
-		{"assets/main-abCdefgh.css", year, "text/css; charset=utf-8"},
+		{"assets/main-CPyhuRpv.js", year, "text/javascript; charset=utf-8"}, // a hash without a digit
+		{"assets/DMSans-Bold-d1093da8.woff2", year, "font/woff2"},
+		{"assets/logo-45598497.svg", minute, "image/svg+xml"}, // a number, or a hash that looks like one
+		{"assets/logo-faceface.svg", minute, "image/svg+xml"},
 		{"assets/DMSans-Standard.woff2", minute, "font/woff2"},
+		{"assets/Inter-SemiBold.woff2", minute, "font/woff2"},
+		{"assets/Inter-Bold-700.woff2", minute, "font/woff2"},
+		{"assets/guide-A4-Paper.pdf", minute, "application/pdf"},
+		{"assets/hero-1280x720.jpg", minute, "image/jpeg"},
+		{"assets/hero-16x9-2x1.css", minute, "text/css; charset=utf-8"},
+		{"assets/photo-20261227.jpg", minute, "image/jpeg"},
+		{"assets/octicon-arrow-up.svg", minute, "image/svg+xml"},
+		{"assets/octicon-shield-x.js", minute, "text/javascript; charset=utf-8"},
+		{"assets/page-Chapter1.js", minute, "text/javascript; charset=utf-8"},
+		{"assets/page-FAQ-2026.js", minute, "text/javascript; charset=utf-8"},
 		{"assets/DMSans-CSqQ-_HI.WOFF2", minute, "font/woff2"},
 		{"assets/main.js", minute, "text/javascript; charset=utf-8"},
 		{"assets/main-d1093da.css", minute, "text/css; charset=utf-8"},
@@ -394,7 +410,7 @@ func TestFSWithoutSeek(t *testing.T) {
 	if res, body := ask(t, s, "GET", "/", "Range", "bytes=8-"); res.StatusCode != 206 || body != "index.html" {
 		t.Errorf("a range = %d %q", res.StatusCode, body)
 	}
-	if res, body := ask(t, s, "GET", "/a.js", "Accept-Encoding", "br"); body != "text of a.js" || res.Header.Get("Content-Encoding") != "" {
+	if res, body := ask(t, s, "GET", "/a.js", "Accept-Encoding", "br"); body != "text of a.js.br" || res.Header.Get("Content-Encoding") != "br" {
 		t.Errorf("a.js = %q in %q", body, res.Header.Get("Content-Encoding"))
 	}
 }
@@ -444,7 +460,7 @@ func TestAnAnswerAllocatesNoBuffer(t *testing.T) {
 
 func TestTheContentIsHashedOnce(t *testing.T) {
 	read := 0
-	s := site.FS(counting{fstest.MapFS{"index.html": {Data: []byte("page")}}, &read}, site.Options{Policy: func(b []byte) string { return site.Policy(b) }})
+	s := site.FS(counting{fstest.MapFS{"index.html": {Data: []byte("page")}, "index.html.br": {Data: []byte("BR")}}, &read}, site.Options{Policy: func(b []byte) string { return site.Policy(b) }})
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, httptest.NewRequest("HEAD", "/", nil))
 	if read == 0 || w.Header().Get("ETag") == "" {
@@ -456,5 +472,132 @@ func TestTheContentIsHashedOnce(t *testing.T) {
 	s.ServeHTTP(w, httptest.NewRequest("HEAD", "/", nil))
 	if read != 0 || policy == "" || w.Header().Get("Content-Security-Policy") != policy {
 		t.Errorf("the second request read %d times, policy %q", read, w.Header().Get("Content-Security-Policy"))
+	}
+	compressed := httptest.NewRequest("HEAD", "/", nil)
+	compressed.Header.Set("Accept-Encoding", "br")
+	s.ServeHTTP(httptest.NewRecorder(), compressed)
+	read = 0
+	for _, r := range []*http.Request{httptest.NewRequest("HEAD", "/", nil), compressed} {
+		s.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	if read != 0 {
+		t.Errorf("the page and its compressed file are read %d times again", read)
+	}
+}
+
+// A build removes the tree and writes it again with fixed times. The file system may give the new file the number of the
+// old one, and the page's own script may be another one of the same length.
+func TestDirSeesARebuildWithFixedTimes(t *testing.T) {
+	dir, when := filepath.Join(t.TempDir(), "dist"), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := site.Dir(dir, site.Options{Policy: func(html []byte) string { return site.Policy(html) }})
+	seen := map[string]bool{}
+	for i := range 10 {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+		script := strings.Repeat("a", i) + strings.Repeat("b", 10-i)
+		writeTree(t, dir, map[string]string{"index.html": "<script>" + script + "</script>"})
+		if err := os.Chtimes(filepath.Join(dir, "index.html"), when, when); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			res, body := ask(t, s, "GET", "/")
+			if !strings.Contains(body, script) || !strings.Contains(res.Header.Get("Content-Security-Policy"), source(script)) {
+				t.Errorf("rebuild %d: %q with the policy %q", i, body, res.Header.Get("Content-Security-Policy"))
+			}
+			seen[res.Header.Get("ETag")] = true
+		}
+	}
+	if len(seen) != 10 {
+		t.Errorf("10 rebuilds have %d tags", len(seen))
+	}
+}
+
+// Between two steps of a publish a new page may lie beside the compressed file of the old one.
+func TestTheTagIsOfTheBytesSent(t *testing.T) {
+	dir := writeTree(t, t.TempDir(), map[string]string{"index.html": "new", "index.html.br": "BR of old"})
+	s := site.Dir(dir, site.Options{})
+	between, _ := ask(t, s, "GET", "/", "Accept-Encoding", "br")
+	writeTree(t, dir, map[string]string{"index.html.br": "BR of new"})
+	after, body := ask(t, s, "GET", "/", "Accept-Encoding", "br", "If-None-Match", between.Header.Get("ETag"))
+	if after.StatusCode != 200 || body != "BR of new" {
+		t.Errorf("after the compressed file came: %d %q", after.StatusCode, body)
+	}
+}
+
+func TestEncodedIsAFolderOfTheTree(t *testing.T) {
+	tree := fstest.MapFS{"index.html": {Data: []byte("page")}, "a.js": {Data: []byte("a")}, "packed/a.js.br": {Data: []byte("BR")}, "b.js": {Data: []byte("b")}, "b.js.br": {Data: []byte("BR")}}
+	for _, tc := range []struct{ encoded, target, hidden string }{
+		{"packed", "/a.js", "/packed/a.js.br"}, {"/packed/", "/a.js", "/packed/a.js.br"}, {"../packed", "/a.js", "/packed/a.js.br"},
+		{"", "/b.js", "/b.js.br"}, {".", "/b.js", "/b.js.br"},
+	} {
+		s := site.FS(tree, site.Options{Encoded: tc.encoded})
+		if _, body := ask(t, s, "GET", tc.target, "Accept-Encoding", "br"); body != "BR" {
+			t.Errorf("Encoded %q: GET %s = %q", tc.encoded, tc.target, body)
+		}
+		if res, _ := ask(t, s, "GET", tc.hidden); res.StatusCode != 404 {
+			t.Errorf("Encoded %q: GET %s = %d", tc.encoded, tc.hidden, res.StatusCode)
+		}
+	}
+}
+
+// An archive that is served as it is, beside the file it was made of.
+func TestAnArchiveBesideItsOriginal(t *testing.T) {
+	s := site.FS(fstest.MapFS{"data.tar": {Data: []byte("tar")}, "data.tar.gz": {Data: []byte("tgz")}, "notes.txt.gz": {Data: []byte("alone")}}, site.Options{})
+	if res, body := ask(t, s, "GET", "/notes.txt.gz"); res.StatusCode != 200 || body != "alone" {
+		t.Errorf("GET /notes.txt.gz without its original = %d %q", res.StatusCode, body)
+	}
+	if res, body := ask(t, s, "GET", "/data.tar.gz"); res.StatusCode != 200 || body != "tgz" || res.Header.Get("Content-Type") != "application/gzip" {
+		t.Errorf("GET /data.tar.gz = %d %q", res.StatusCode, body)
+	}
+	if res, body := ask(t, s, "GET", "/data.tar", "Accept-Encoding", "gzip"); body != "tar" || res.Header.Get("Content-Encoding") != "" {
+		t.Errorf("GET /data.tar = %q in %q", body, res.Header.Get("Content-Encoding"))
+	}
+}
+
+// watched counts the files of a tree that are open.
+type watched struct {
+	fs.FS
+	open *int
+}
+
+type watchedFile struct {
+	countingFile
+	open *int
+}
+
+func (w watched) Open(name string) (fs.File, error) {
+	f, err := w.FS.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	*w.open++
+	return watchedFile{countingFile{f, new(int)}, w.open}, nil
+}
+
+func (f watchedFile) Close() error { *f.open--; return f.countingFile.Close() }
+
+// slow looks at the open files while the answer is written.
+type slow struct {
+	plain
+	open *int
+	most *int
+}
+
+func (s slow) Write(b []byte) (int, error) { *s.most = max(*s.most, *s.open); return len(b), nil }
+
+func TestAnAnswerHoldsOneFile(t *testing.T) {
+	open := 0
+	tree := fstest.MapFS{"index.html": {Data: []byte("page")}, "index.html.br": {Data: []byte("BR")}, "a.js": {Data: []byte("a")}}
+	s := site.FS(watched{tree, &open}, site.Options{Policy: func(b []byte) string { return site.Policy(b) }})
+	for _, target := range []string{"/", "/a.js", "/missing.js"} {
+		for _, accept := range []string{"br", "identity", "identity;q=0"} {
+			most, r := 0, httptest.NewRequest("GET", target, nil)
+			r.Header.Set("Accept-Encoding", accept)
+			s.ServeHTTP(slow{plain{http.Header{}}, &open, &most}, r)
+			if open != 0 || most > 1 {
+				t.Errorf("GET %s as %s: %d files open while it is sent, %d after it", target, accept, most, open)
+			}
+		}
 	}
 }

@@ -16,14 +16,11 @@ package site
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"slices"
@@ -51,8 +48,8 @@ type Options struct {
 	// own.
 	Encoded string
 
-	// Policy returns the Content-Security-Policy of an HTML file of the tree from its text. Nil sends none. [Policy]
-	// makes one that admits the page's own inline scripts.
+	// Policy returns the Content-Security-Policy of an HTML file of the tree from its text. Nil sends none. The
+	// function [Policy] makes one that admits the page's own inline scripts.
 	Policy func(html []byte) string
 }
 
@@ -63,18 +60,8 @@ type Site struct {
 	options Options
 
 	mu    sync.Mutex
-	known map[string]file
+	known map[string]*file
 }
-
-// file is what a Site remembers of a file it has read: its tag and its policy hold as long as the file is the same.
-type file struct {
-	info   fs.FileInfo
-	tag    string // the content's, without quotes and without the encoding
-	policy string
-}
-
-// maxKnown bounds what a Site remembers when a publish step gives its files new names again and again.
-const maxKnown = 4096
 
 // Dir serves the tree in the directory dir. It opens dir on each request, so dir may be a symbolic link that a publish
 // step points at a new tree while the server runs, and may be missing until the first one: the page then answers 503.
@@ -90,16 +77,14 @@ func Dir(dir string, o Options) *Site {
 }
 
 // FS serves the tree fsys, such as an embed.FS. Its files are read where they are and not copied into memory, unless
-// they cannot seek. A file is taken for unchanged while its size and its modification time are.
+// they cannot seek. A file is taken for unchanged while its size and its times are.
 func FS(fsys fs.FS, o Options) *Site {
 	return newSite(o, true, func() (fs.FS, func(), error) { return fsys, func() {}, nil })
 }
 
 func newSite(o Options, fixed bool, open func() (fs.FS, func(), error)) *Site {
-	if o.Encoded != "" {
-		o.Encoded = path.Clean(o.Encoded)
-	}
-	return &Site{open: open, fixed: fixed, options: o, known: map[string]file{}}
+	o.Encoded = path.Clean("/" + o.Encoded)[1:] // a folder of the tree, whatever was written
+	return &Site{open: open, fixed: fixed, options: o, known: map[string]*file{}}
 }
 
 // Index returns the text of index.html as it is now, for a server that writes the page itself or checks at its start
@@ -128,30 +113,50 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusServiceUnavailable, ErrNoIndex.Error())
 		return
 	}
-	defer done()
+	a, err := s.route(tree, r)
+	done() // before the file is sent: a client that reads slowly holds no more than that file
+	switch {
+	case errors.Is(err, errFolder):
+		// The page's own links are relative to its folder, so its address ends in a slash.
+		address := r.URL.EscapedPath()
+		to := "./" + address[strings.LastIndexByte(address, '/')+1:] + "/"
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Location", to)
+		w.WriteHeader(http.StatusMovedPermanently)
+	case errors.Is(err, ErrNoIndex):
+		refuse(w, http.StatusServiceUnavailable, ErrNoIndex.Error())
+	default:
+		send(w, r, a, err)
+	}
+}
+
+// route finds what the path of a request is answered with. Its error is one of lookup's, errFolder for a folder that
+// is asked for without its slash, or ErrNoIndex.
+func (s *Site) route(tree fs.FS, r *http.Request) (answer, error) {
 	name := strings.TrimPrefix(r.URL.Path, "/")
 	folder := strings.TrimSuffix(name, "/")
 	if name != "" && !s.public(tree, folder) {
-		notFound(w)
-		return
+		return answer{}, errMissing
 	}
 	found := name
 	if name == "" || folder != name {
 		found = path.Join(folder, index)
 	}
+	a, err := s.lookup(tree, found, r)
 	switch {
-	case s.serve(w, r, tree, found):
+	case !errors.Is(err, errMissing):
+		return a, err
 	case found == name && regular(tree, path.Join(name, index)):
-		// The page's own links are relative to its folder, so its address ends in a slash.
-		to := url.URL{Path: "./" + path.Base(name) + "/", RawQuery: r.URL.RawQuery}
-		w.Header().Set("Location", to.String())
-		w.WriteHeader(http.StatusMovedPermanently)
+		return answer{}, errFolder
 	case name != "" && (!s.options.Routes || strings.Contains(path.Base(folder), ".")):
-		notFound(w)
-	case s.serve(w, r, tree, index):
-	default:
-		refuse(w, http.StatusServiceUnavailable, ErrNoIndex.Error())
+		return answer{}, errMissing
 	}
+	if a, err = s.lookup(tree, index, r); errors.Is(err, errMissing) {
+		err = ErrNoIndex
+	}
+	return a, err
 }
 
 // File answers the file name of the tree, a path without a leading slash, for a server that routes for itself. A name
@@ -166,10 +171,12 @@ func (s *Site) File(w http.ResponseWriter, r *http.Request, name string) {
 		notFound(w)
 		return
 	}
-	defer done()
-	if !s.public(tree, name) || !s.serve(w, r, tree, name) {
-		notFound(w)
+	a, err := answer{}, errMissing
+	if s.public(tree, name) {
+		a, err = s.lookup(tree, name, r)
 	}
+	done()
+	send(w, r, a, err)
 }
 
 // public reports whether name may be asked for: a plain path of the tree without a hidden segment, and not the address
@@ -187,70 +194,109 @@ func (s *Site) public(tree fs.FS, name string) bool {
 		return name != dir && !strings.HasPrefix(name, dir+"/")
 	}
 	for _, c := range codings {
-		if original, ok := strings.CutSuffix(name, c.suffix); ok && regular(tree, original) {
+		// data.tar.gz beside data.tar is a file of its own: nothing answers data.tar with it.
+		if original, ok := strings.CutSuffix(name, c.suffix); ok && compressible(ContentType(original)) && regular(tree, original) {
 			return false
 		}
 	}
 	return true
 }
 
-// serve answers the file name of tree, and reports false, with nothing written, when there is none.
-func (s *Site) serve(w http.ResponseWriter, r *http.Request, tree fs.FS, name string) bool {
-	content, info, ok := openFile(tree, name)
+// What a path may be instead of a file.
+var (
+	errMissing       = errors.New("not found")
+	errNotAcceptable = errors.New("no acceptable encoding")
+	errFolder        = errors.New("a folder")
+)
+
+// answer is an open file and what the headers say of it.
+type answer struct {
+	name   string // the original's
+	body   opened // the original, or its compressed file
+	coding coding // of the body, none for the original
+	tag    string
+	policy string
+}
+
+// lookup opens what answers the file name of tree: the file, or the compressed file that the client likes better. The
+// caller closes its body. The error is errMissing or errNotAcceptable.
+func (s *Site) lookup(tree fs.FS, name string, r *http.Request) (answer, error) {
+	original, ok := openFile(tree, name)
 	if !ok {
-		return false
+		return answer{}, errMissing
 	}
-	defer content.Close()
-	body, ok := content.(io.ReadSeeker)
-	if !ok { // an fs.FS whose files cannot seek, as those of a zip archive
-		b, err := io.ReadAll(content)
-		if err != nil {
-			return false
-		}
-		body = bytes.NewReader(b)
-	}
-	ctype := ContentType(name)
-	known, err := s.remember(name, info, ctype, body)
-	if err != nil {
-		return false
-	}
-	h, size, tag := w.Header(), info.Size(), known.tag
-	if compressible(ctype) {
-		if !slices.Contains(h.Values("Vary"), "Accept-Encoding") {
-			h.Add("Vary", "Accept-Encoding")
-		}
+	a, tagged := answer{name: name, body: original}, name
+	if compressible(ContentType(name)) {
 		encoded, c, ok := s.encoded(tree, name, r.Header.Values("Accept-Encoding"))
 		if !ok {
-			refuse(w, http.StatusNotAcceptable, "no acceptable encoding")
-			return true
+			original.Close()
+			return answer{name: name}, errNotAcceptable
 		}
-		if encoded != nil {
-			defer encoded.Close()
-			body, size, tag = encoded, encoded.size, tag+"-"+c.suffix[1:]
-			h.Set("Content-Encoding", c.name)
+		if c != (coding{}) {
+			defer original.Close()
+			a.body, a.coding, tagged = encoded, c, s.encodedName(name, c)
+			if s.policed(name) {
+				_, policy, err := s.remember(name, original)
+				if err != nil {
+					encoded.Close()
+					return answer{}, errMissing
+				}
+				a.policy = policy
+			}
 		}
+	}
+	// The tag is of the bytes that are sent, so a compressed file that is replaced after its original has a new one.
+	tag, policy, err := s.remember(tagged, a.body)
+	if err != nil {
+		a.body.Close()
+		return answer{}, errMissing
+	}
+	if a.tag = tag; a.coding == (coding{}) {
+		a.policy = policy
+	} else {
+		a.tag += "-" + a.coding.suffix[1:]
+	}
+	return a, nil
+}
+
+// send writes what lookup found.
+func send(w http.ResponseWriter, r *http.Request, a answer, err error) {
+	h, ctype := w.Header(), ContentType(a.name)
+	if !errors.Is(err, errMissing) && compressible(ctype) && !slices.Contains(h.Values("Vary"), "Accept-Encoding") {
+		h.Add("Vary", "Accept-Encoding")
+	}
+	switch {
+	case errors.Is(err, errNotAcceptable):
+		refuse(w, http.StatusNotAcceptable, err.Error())
+		return
+	case err != nil:
+		notFound(w)
+		return
+	}
+	defer a.body.Close()
+	if a.coding.name != "" {
+		h.Set("Content-Encoding", a.coding.name)
 	}
 	if h.Get("Content-Type") == "" {
 		h.Set("Content-Type", ctype)
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("ETag", `"`+tag+`"`)
+	h.Set("ETag", `"`+a.tag+`"`)
 	if h.Get("Cache-Control") == "" {
-		h.Set("Cache-Control", CacheControl(name))
+		h.Set("Cache-Control", CacheControl(a.name))
 	}
-	if known.policy != "" && h.Get("Content-Security-Policy") == "" {
-		h.Set("Content-Security-Policy", known.policy)
+	if a.policy != "" && h.Get("Content-Security-Policy") == "" {
+		h.Set("Content-Security-Policy", a.policy)
 	}
 	// ServeContent leaves the length of an encoded answer out. It keeps one that is set, also on the 412 without a
 	// body that only these two headers can bring.
 	if r.Header.Get("If-Match") == "" && r.Header.Get("If-Unmodified-Since") == "" {
-		h.Set("Content-Length", strconv.FormatInt(size, 10))
+		h.Set("Content-Length", strconv.FormatInt(a.body.info.Size(), 10))
 	}
 	if _, ok := w.(io.ReaderFrom); !ok {
 		w = pooled{w}
 	}
-	http.ServeContent(w, r, name, info.ModTime(), body)
-	return true
+	http.ServeContent(w, r, a.name, a.body.info.ModTime(), a.body)
 }
 
 // pooled copies a file to a ResponseWriter that cannot do so itself, as Echo's Response, through a buffer that the
@@ -265,52 +311,34 @@ func (p pooled) ReadFrom(r io.Reader) (int64, error) {
 	return io.CopyBuffer(struct{ io.Writer }{p.ResponseWriter}, r, *buf)
 }
 
-// remember returns the tag and the policy of a file, from its content the first time and whenever it has changed.
-func (s *Site) remember(name string, info fs.FileInfo, ctype string, body io.ReadSeeker) (file, error) {
-	s.mu.Lock()
-	known, ok := s.known[name]
-	s.mu.Unlock()
-	if ok && known.info.Size() == info.Size() && known.info.ModTime().Equal(info.ModTime()) &&
-		(s.fixed || os.SameFile(known.info, info)) {
-		return known, nil
-	}
-	known = file{info: info}
-	sum := sha256.New()
-	if s.options.Policy != nil && strings.HasPrefix(ctype, "text/html") {
-		html, err := io.ReadAll(body)
-		if err != nil {
-			return file{}, err
-		}
-		sum.Write(html)
-		known.policy = s.options.Policy(html)
-	} else if _, err := io.Copy(sum, body); err != nil {
-		return file{}, err
-	}
-	if _, err := body.Seek(0, io.SeekStart); err != nil {
-		return file{}, err
-	}
-	known.tag = hex.EncodeToString(sum.Sum(nil)[:16])
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.known) >= maxKnown {
-		clear(s.known)
-	}
-	s.known[name] = known
-	return known, nil
+// opened is an open regular file.
+type opened struct {
+	io.ReadSeeker
+	io.Closer
+	info fs.FileInfo
 }
 
 // openFile opens the regular file name of tree.
-func openFile(tree fs.FS, name string) (fs.File, fs.FileInfo, bool) {
+func openFile(tree fs.FS, name string) (opened, bool) {
 	f, err := tree.Open(name)
 	if err != nil {
-		return nil, nil, false
+		return opened{}, false
 	}
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		f.Close()
-		return nil, nil, false
+		return opened{}, false
 	}
-	return f, info, true
+	if body, ok := f.(io.ReadSeeker); ok {
+		return opened{body, f, info}, true
+	}
+	// An fs.FS whose files cannot seek, as those of a zip archive.
+	b, err := io.ReadAll(f)
+	if err != nil {
+		f.Close()
+		return opened{}, false
+	}
+	return opened{bytes.NewReader(b), f, info}, true
 }
 
 // regular reports whether name is a regular file of tree.

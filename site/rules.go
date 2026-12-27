@@ -4,11 +4,8 @@
 package site
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -20,24 +17,49 @@ const (
 )
 
 // hashedName matches assets/<stem>-<hash>.<ext> as a bundler writes it. The hash is 8 characters: base64url for a
-// script ("CSqQ-_HI"), hexadecimal for a style ("d1093da8").
-var hashedName = regexp.MustCompile(`^assets/(?:.+/)?[^/]+-([A-Za-z0-9_-]{8})\.[a-z0-9]+$`)
+// script ("CSqQ-_HI"), hexadecimal for a style, a font or an image ("d1093da8").
+var hashedName = regexp.MustCompile(`^assets/(?:.+/)?[^/]+-([A-Za-z0-9_-]{8})\.([a-z0-9]+)$`)
+
+var (
+	hexadecimal = regexp.MustCompile(`^[0-9a-f]{8}$`)
+	// words matches 8 characters that a person may have written: words, joined or not, and a number after them, such
+	// as SemiBold, Bold-700 and Chapter1.
+	words = regexp.MustCompile(`^(?:[-_]?[A-Z]?[a-z]+)*[-_]?[0-9]*$`)
+)
+
+const digits, lower, upper = "0123456789", "abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+// hashed reports whether the name holds the hash of the file's content. A name that is taken for hashed and is not
+// leaves browsers with an old file for a year, and one that is missed costs a 304 a minute, so a doubtful one is not
+// hashed: arrow-up, 20261227 and 1280x720 are 8 characters too.
+func hashed(name string) bool {
+	m := hashedName.FindStringSubmatch(name)
+	if m == nil {
+		return false
+	}
+	hash, ext := m[1], m[2]
+	if hexadecimal.MatchString(hash) {
+		return strings.ContainsAny(hash, digits) && strings.ContainsAny(hash, lower)
+	}
+	switch ext {
+	case "js", "mjs", "css":
+		return strings.ContainsAny(hash, upper) && strings.ContainsAny(hash, lower) && !words.MatchString(hash)
+	}
+	return false
+}
 
 // CacheControl returns the cache rule of the file name of a tree. A page (.html) is asked for again each time, and its
-// ETag makes that a 304. A file below assets/ whose name holds the hash of its content is kept for a year. Any other
-// file is kept for a minute.
+// ETag makes that a 304. A file below assets/ whose name ends in the hash of its content, as in main-CSqQ-_HI.js or
+// Inter-Bold-d1093da8.woff2, is kept for a year: 8 hexadecimal digits in any name, or 8 base64url characters in the name
+// of a script or a style. Any other file is kept for a minute, and so is a hash that could be a word or a number.
 //
 // A handler that set a Cache-Control before it calls a [Site] keeps its own.
 func CacheControl(name string) string {
-	if strings.HasPrefix(ContentType(name), "text/html") {
+	switch {
+	case strings.HasPrefix(ContentType(name), "text/html"):
 		return cachePage
-	}
-	if m := hashedName.FindStringSubmatch(name); m != nil {
-		// The last 8 characters may be a word, as in DMSans-Standard.woff2. A hash has a digit, "-", "_" or a capital
-		// after its first letter; one that has none gets the short rule, the safe side.
-		if hash := m[1]; strings.ContainsAny(hash, "0123456789-_") || hash[1:] != strings.ToLower(hash[1:]) {
-			return cacheHashed
-		}
+	case hashed(name):
+		return cacheHashed
 	}
 	return cacheShort
 }
@@ -92,34 +114,4 @@ func compressible(ctype string) bool {
 	ctype, _, _ = strings.Cut(ctype, ";")
 	return strings.HasPrefix(ctype, "text/") || strings.HasSuffix(ctype, "json") || strings.HasSuffix(ctype, "xml") ||
 		ctype == "application/wasm" || ctype == "font/ttf"
-}
-
-var (
-	scriptElement = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)</script\s*>`)
-	srcAttribute  = regexp.MustCompile(`(?i)(^|\s)src\s*=`)
-	lineEnds      = strings.NewReplacer("\r\n", "\n", "\r", "\n")
-)
-
-// Policy returns a Content-Security-Policy for the page html. Scripts come from the page's own origin, and an inline
-// script runs only when html holds it: the policy names each by its SHA-256. The directives follow as they are, such as
-// "style-src 'self'" or "img-src 'self' https://images.example"; what none of them names comes from the page's own
-// origin. The policy ends with base-uri 'self', object-src 'none' and frame-ancestors 'self'.
-//
-// It suits [Options.Policy], alone or in a function that adds directives:
-//
-//	site.Options{Policy: func(html []byte) string { return site.Policy(html, "connect-src 'self' https://api.example") }}
-func Policy(html []byte, directives ...string) string {
-	scripts := []string{"script-src 'self'"}
-	for _, m := range scriptElement.FindAllSubmatch(html, -1) {
-		if srcAttribute.Match(m[1]) {
-			continue
-		}
-		// A browser hashes the text it parsed, and the parser turns every line end into \n.
-		sum := sha256.Sum256([]byte(lineEnds.Replace(string(m[2]))))
-		if source := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; !slices.Contains(scripts, source) {
-			scripts = append(scripts, source)
-		}
-	}
-	policy := append([]string{"default-src 'self'", strings.Join(scripts, " ")}, directives...)
-	return strings.Join(append(policy, "base-uri 'self'", "object-src 'none'", "frame-ancestors 'self'"), "; ")
 }
