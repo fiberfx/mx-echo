@@ -155,8 +155,8 @@ func main() {
 - **One stop.** It drains when the context ends. Under fv the drain ends before fv's kill, so a held request ends the service with status 2 instead of being killed.
 - **One exit status.** 0 after a drained stop, 2 after a forced one, 1 when the service could not serve or its work failed.
 - **Work beside the server.** `Config.Work` runs a worker loop once the address is bound. The stop cancels it and waits for it. An error it returns ends the service, so a service whose work is dead does not look healthy.
-- **This machine only.** `LoopbackPort` refuses an address that other hosts could reach, and `HostGuard` refuses a request whose Host is not this machine's, as a page with a rebound DNS name sends it. `Run` applies neither by itself.
-- **JSON.** `HandlerFunc` answers the error a handler returns. The client reads the reason of a `Refusal` and nothing of any other error: `Unavailable(err)` is a 503 that hides its cause. `ReadJSON` refuses unknown fields, a second value and a body over the limit.
+- **This machine only.** `LoopbackPort` refuses an address that other hosts could reach, and `HostGuard` refuses a request whose Host is not this machine's, as a page with a rebound DNS name sends it, and (unreleased) a write that a page of another origin made the browser send. `Run` applies neither by itself; it refuses an empty address (unreleased), which would listen on every interface.
+- **JSON.** `HandlerFunc` answers the error a handler returns. The client reads the reason of a `Refusal` and nothing of any other error: `Unavailable(err)` is a 503 that hides its cause. `ReadJSON` refuses unknown fields, a second value and a body over the limit, and says what is wrong with the body in words of its own.
 
 The package does not serve pages or assets, terminate TLS, or answer problem details (`ecd/problem` does). A service that needs another composition uses the packages below it, as [examples/reference](examples/reference/) does.
 

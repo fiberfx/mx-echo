@@ -52,5 +52,5 @@ func ExampleHandlerFunc() {
 	// Output:
 	// 201 {"text":"hello, Ada"}
 	// 422 {"reason":"name is missing"}
-	// 400 {"reason":"the body is not the JSON this route takes: json: unknown field \"nom\""}
+	// 400 {"reason":"the body is not the JSON this route takes: unknown field \"nom\""}
 }

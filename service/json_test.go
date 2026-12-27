@@ -79,7 +79,14 @@ func TestWriteJSON(t *testing.T) {
 // failing is a body whose read fails.
 type failing struct{}
 
-func (failing) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+func (failing) Read([]byte) (int, error) {
+	return 0, errors.New("read tcp 10.0.0.7:8080->10.0.0.9:51234: connection reset by peer")
+}
+
+// day is a type whose own decoding fails with an error that is not for the client.
+type day struct{}
+
+func (*day) UnmarshalJSON([]byte) error { return errors.New("calendar at 10.0.0.7: no such day") }
 
 // checkRefusal reports the test failed unless err is a Refusal of status whose reason starts with reason; status 0
 // wants no error.
@@ -108,22 +115,31 @@ func TestReadJSON(t *testing.T) {
 		"one value":                     {strings.NewReader(`{"n":7}`), 1 << 10, 0, ""},
 		"one value and white space":     {strings.NewReader("{\"n\":7}\n "), 1 << 10, 0, ""},
 		"a body of exactly the limit":   {strings.NewReader(`{"n":7}`), 7, 0, ""},
-		"no body":                       {nil, 1 << 10, 400, notJSON},
-		"not JSON":                      {strings.NewReader(`n=7`), 1 << 10, 400, notJSON},
-		"a value of another type":       {strings.NewReader(`{"n":"7"}`), 1 << 10, 400, notJSON},
-		"a field the route has not":     {strings.NewReader(`{"n":7,"m":8}`), 1 << 10, 400, notJSON},
+		"no body":                       {nil, 1 << 10, 400, notJSON + ": it is empty"},
+		"not JSON":                      {strings.NewReader(`n=7`), 1 << 10, 400, notJSON + ": invalid character"},
+		"a value cut short":             {strings.NewReader(`{"n":`), 1 << 10, 400, notJSON + ": it ends early"},
+		"a value of another type":       {strings.NewReader(`{"n":"7"}`), 1 << 10, 400, notJSON + ": a string does not fit \"n\""},
+		"a list":                        {strings.NewReader(`[7]`), 1 << 10, 400, notJSON + ": an array does not fit"},
+		"a field the route has not":     {strings.NewReader(`{"n":7,"m":8}`), 1 << 10, 400, notJSON + ": unknown field \"m\""},
+		"a type's own error":            {strings.NewReader(`{"d":1}`), 1 << 10, 400, notJSON},
 		"two values":                    {strings.NewReader(`{"n":7}{"n":8}`), 1 << 10, 400, "the body holds more than one JSON value"},
 		"a value and rubbish":           {strings.NewReader(`{"n":7}]`), 1 << 10, 400, "the body holds more than one JSON value"},
-		"a body that cannot be read":    {failing{}, 1 << 10, 400, notJSON},
+		"a body that cannot be read":    {failing{}, 1 << 10, 400, "the body could not be read"},
+		"a value, then no more to read": {io.MultiReader(strings.NewReader(`{"n":7} `), failing{}), 1 << 10, 400, "the body could not be read"},
 		"longer than 4 KiB":             {strings.NewReader(`{"n":` + strings.Repeat(" ", 4<<10) + `7}`), 4 << 10, 413, "the body is larger than 4 KiB"},
 		"longer than 1 MiB after value": {strings.NewReader(`{"n":7}` + strings.Repeat(" ", 1<<20)), 1 << 20, 413, "the body is larger than 1 MiB"},
 		"longer than 5 bytes":           {strings.NewReader(`{"n":7}`), 5, 413, "the body is larger than 5 bytes"},
 	} {
 		var v struct {
 			N int `json:"n"`
+			D day `json:"d"`
 		}
 		err := service.ReadJSON(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", c.body), c.limit, &v)
 		checkRefusal(t, name, err, c.status, c.reason)
+		// The reason is about the body: it shows neither an address nor a Go name.
+		if err != nil && (strings.Contains(err.Error(), "10.0.0.") || strings.Contains(err.Error(), "Go ") || strings.Contains(err.Error(), "json:")) {
+			t.Errorf("%s: the client reads %q", name, err)
+		}
 		if err == nil && v.N != 7 {
 			t.Errorf("%s: read %+v", name, v)
 		}

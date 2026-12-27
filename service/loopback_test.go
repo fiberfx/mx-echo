@@ -52,3 +52,39 @@ func TestHostGuard(t *testing.T) {
 		}
 	}
 }
+
+// TestHostGuardCrossOrigin: another site's page can post a form or plain text to 127.0.0.1 with no preflight, and
+// then the Host is right. The browser says where the request comes from; a tool says nothing.
+func TestHostGuardCrossOrigin(t *testing.T) {
+	reached := false
+	h := service.HostGuard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	for name, c := range map[string]struct {
+		method string
+		header map[string]string
+		status int
+	}{
+		"a tool":                           {http.MethodPost, nil, 200},
+		"the service's own page":           {http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://127.0.0.1:4897"}, 200},
+		"its page through a proxy":         {http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://127.0.0.1:5173"}, 200},
+		"its page in an older browser":     {http.MethodPost, map[string]string{"Origin": "http://127.0.0.1:4897"}, 200},
+		"another site's page":              {http.MethodPost, map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example", "Content-Type": "text/plain"}, 403},
+		"another site in an older browser": {http.MethodPost, map[string]string{"Origin": "https://evil.example"}, 403},
+		"another port of this machine":     {http.MethodDelete, map[string]string{"Sec-Fetch-Site": "same-site", "Origin": "http://127.0.0.1:9999"}, 403},
+		"a link from another site":         {http.MethodGet, map[string]string{"Sec-Fetch-Site": "cross-site"}, 200},
+	} {
+		reached = false
+		req := httptest.NewRequest(c.method, "/", nil)
+		req.Host = "127.0.0.1:4897"
+		for k, v := range c.header {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.status || reached != (c.status == 200) {
+			t.Errorf("%s: answered %d %q, reached %v; want %d", name, rec.Code, rec.Body, reached, c.status)
+		}
+		if rec.Code == http.StatusForbidden && rec.Body.String() != "{\"reason\":\"cross-origin request not allowed\"}\n" {
+			t.Errorf("%s: the reason is %q", name, rec.Body)
+		}
+	}
+}

@@ -34,13 +34,17 @@ func LoopbackPort(addr string) (int, error) {
 	return int(port), nil
 }
 
-// HostGuard refuses with 403, before next runs, a request whose Host does not name this machine's loopback
-// interface. A service that listens on loopback only still needs it: a page of another site can make a browser send
-// requests to 127.0.0.1 under a name of its own that resolves there, and the Host is what tells them apart.
+// HostGuard refuses with 403, before next runs, a request that a page of another site made a browser send. A service
+// that listens on loopback only still needs it. Such a page can reach 127.0.0.1 under a name of its own that resolves
+// there, and the Host, which is then not this machine's loopback interface, tells. Or it posts a form or plain text to
+// 127.0.0.1 itself, and what the browser says of the origin tells (http.CrossOriginProtection): Sec-Fetch-Site, or the
+// Origin of an older browser. A page on another port of this machine counts as another site. GET, HEAD and OPTIONS
+// pass from any origin, so they must change nothing. A request without those headers, as a tool sends it, passes.
 //
 // It is for a service that people and tools of this machine reach directly. A service behind a proxy that keeps
 // the public Host refuses every request with it.
 func HostGuard(next http.Handler) http.Handler {
+	origins := http.NewCrossOriginProtection()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil { // no port
@@ -48,6 +52,10 @@ func HostGuard(next http.Handler) http.Handler {
 		}
 		if !loopback(host) {
 			WriteError(w, Refuse(http.StatusForbidden, "host not allowed"))
+			return
+		}
+		if origins.Check(r) != nil {
+			WriteError(w, Refuse(http.StatusForbidden, "cross-origin request not allowed"))
 			return
 		}
 		next.ServeHTTP(w, r)

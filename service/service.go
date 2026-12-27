@@ -50,7 +50,8 @@ func Signals() (context.Context, context.CancelFunc) {
 
 // Config says how Run serves a handler. Address is the one field a service has to set.
 type Config struct {
-	// Address is the host:port to listen on. Run does not judge it: LoopbackPort does.
+	// Address is the host:port to listen on. Run refuses an empty one, which would listen on a free port of every
+	// interface, and judges nothing else of it: LoopbackPort does.
 	Address string
 
 	// GracefulTimeout is how long a stop waits for running requests and for Work. When fv states its stop grace, the
@@ -100,6 +101,10 @@ func (c Config) Run(ctx context.Context, h http.Handler) int {
 	logger := c.Logger
 	if logger == nil {
 		logger = slog.New(slog.NewJSONHandler(stdout, nil))
+	}
+	if c.Address == "" {
+		logger.Error("the service could not serve", "error", "Config.Address is empty: want host:port")
+		return ExitFailed
 	}
 	ctx, end := context.WithCancel(ctx)
 	defer end()

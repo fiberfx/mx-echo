@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"code.jonnify.com/mx-echo/v7/outcome"
 )
@@ -90,24 +91,70 @@ func WriteJSON(w http.ResponseWriter, status int, v any) error {
 }
 
 // ReadJSON reads the request's body, one JSON value of at most limit bytes, into v. The error is a Refusal: 413 for
-// a longer body; 400 for a body that is not JSON, does not fit v, names a field v does not have, or holds more than
-// one value.
+// a longer body; 400 for a body that cannot be read, is not JSON, does not fit v, names a field v does not have, or
+// holds more than one value. The reason says what is wrong with the body; the error itself is only wrapped.
 func ReadJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	body := &reading{r: http.MaxBytesReader(w, r.Body, limit)}
+	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		if tooLarge(err) {
-			return refuseSize(limit, err)
+	err := dec.Decode(v)
+	if err == nil {
+		if _, err = dec.Token(); errors.Is(err, io.EOF) {
+			return nil
 		}
-		return Refusal{http.StatusBadRequest, "the body is not the JSON this route takes: " + err.Error(), err}
+		if body.err == nil {
+			return Refuse(http.StatusBadRequest, "the body holds more than one JSON value")
+		}
 	}
-	switch _, err := dec.Token(); {
+	switch {
+	case tooLarge(body.err):
+		return refuseSize(limit, body.err)
+	case body.err != nil:
+		return Refusal{http.StatusBadRequest, "the body could not be read", body.err}
+	}
+	return Refusal{http.StatusBadRequest, "the body is not the JSON this route takes" + misfit(err), err}
+}
+
+// reading keeps the error that ended the body before its end, so that it is not taken for a fault of the JSON.
+type reading struct {
+	r   io.Reader
+	err error
+}
+
+func (b *reading) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		b.err = err
+	}
+	return n, err
+}
+
+// misfit words what Decode found wrong in the client's own body, without the names of Go types. Any other error, one
+// of a type that decodes itself, may say what the client must not learn: it adds nothing.
+func misfit(err error) string {
+	var syntax *json.SyntaxError
+	var kind *json.UnmarshalTypeError
+	switch {
 	case errors.Is(err, io.EOF):
-		return nil
-	case tooLarge(err):
-		return refuseSize(limit, err)
+		return ": it is empty"
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return ": it ends early"
+	case errors.As(err, &syntax):
+		return ": " + syntax.Error()
+	case errors.As(err, &kind):
+		article := "a "
+		if strings.HasPrefix(kind.Value, "array") || strings.HasPrefix(kind.Value, "object") {
+			article = "an "
+		}
+		if kind.Field == "" {
+			return ": " + article + kind.Value + " does not fit"
+		}
+		return fmt.Sprintf(": %s%s does not fit %q", article, kind.Value, kind.Field)
 	}
-	return Refuse(http.StatusBadRequest, "the body holds more than one JSON value")
+	if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+		return ": unknown field " + field
+	}
+	return ""
 }
 
 // ReadEmpty accepts a request with no body, or with {}, which is what a page's POST without arguments sends. The

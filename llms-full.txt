@@ -356,7 +356,7 @@ service.Config{Address, GracefulTimeout, Work, BeforeServeFunc, Logger, Stdout, 
 (service.Config).Run(ctx context.Context, h http.Handler) int // ExitDrained 0, ExitFailed 1, ExitForced 2
 
 service.LoopbackPort(addr string) (int, error)                // ErrAddress when other hosts could reach addr
-service.HostGuard(next http.Handler) http.Handler             // 403 unless Host is localhost or a loopback address
+service.HostGuard(next http.Handler) http.Handler             // 403 unless Host is localhost or a loopback address, and for a write from another origin
 
 service.HandlerFunc                                           // func(http.ResponseWriter, *http.Request) error as an http.Handler
 service.Refuse(status int, reason string) service.Refusal     // the client reads reason

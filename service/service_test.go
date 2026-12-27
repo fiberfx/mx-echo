@@ -329,3 +329,15 @@ func TestSignals(t *testing.T) {
 		t.Error("an interrupt did not end the context")
 	}
 }
+
+// TestRunNoAddress: an empty address would listen on a free port of every interface, which no service means.
+func TestRunNoAddress(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	started := false
+	ctx, cancel := context.WithTimeout(t.Context(), wait)
+	defer cancel()
+	status := service.Config{Stdout: &stdout, Stderr: &stderr, Work: func(context.Context) error { started = true; return nil }}.Run(ctx, routes())
+	if status != service.ExitFailed || started || !strings.Contains(stdout.String(), "Address is empty") {
+		t.Errorf("exit status %d, work started %v, log %q; want %d, no work and the reason", status, started, stdout.String(), service.ExitFailed)
+	}
+}
