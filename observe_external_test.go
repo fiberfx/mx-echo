@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"code.jonnify.com/mx-echo/v7"
 	"code.jonnify.com/mx-echo/v7/middleware"
@@ -652,5 +653,77 @@ func TestObservationOfAnUnaskableErrorViolation(t *testing.T) {
 	}
 	if err := checkUnaskable(nil, []observe.Observation{failure}); err != nil {
 		t.Errorf("the true observation was refused: %v", err)
+	}
+}
+
+// checkMeasured returns an error unless o carries cor, started between from and to, and lasted at least least and no
+// longer than the two are apart.
+func checkMeasured(o observe.Observation, cor string, from, to time.Time, least time.Duration) error {
+	if got := o.Correlation.String(); got != cor {
+		return fmt.Errorf("the COR is %q, want %q", got, cor)
+	}
+	if o.StartMilli < from.UnixMilli() || o.StartMilli > to.UnixMilli() {
+		return fmt.Errorf("the start is %d, want it from %d to %d", o.StartMilli, from.UnixMilli(), to.UnixMilli())
+	}
+	if d := time.Duration(o.DurMicro) * time.Microsecond; d < least || d > to.Sub(from) {
+		return fmt.Errorf("the duration is %v, want it from %v to %v", d, least, to.Sub(from))
+	}
+	return nil
+}
+
+// TestObservationMeasured holds that an observation carries the COR of the request's headers and the request's own
+// times. The duration holds the handler and the error handler, whose answer the client waits for too, and a panic.
+func TestObservationMeasured(t *testing.T) {
+	const slow, cor = 10 * time.Millisecond, "mxe_cor_23obzcbapvupu2272222"
+	sink := &observations{}
+	e := echo.NewWithConfig(echo.Config{
+		Observer: observe.Observer{Sink: sink},
+		HTTPErrorHandler: func(c *echo.Context, _ error) {
+			time.Sleep(slow)
+			_ = c.NoContent(http.StatusConflict)
+		},
+	})
+	e.GET("/refused", func(*echo.Context) error { time.Sleep(slow); return errors.New("no") })
+	e.GET("/boom", func(*echo.Context) error { time.Sleep(slow); panic("boom") })
+	for _, tc := range []struct {
+		path, header, want string
+		least              time.Duration
+	}{
+		{"/refused", cor, cor, 2 * slow},
+		{"/boom", cor, cor, slow},
+		{"/refused", "Bearer secret", "", 2 * slow},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.Header.Set(echo.HeaderXCorrelationID, tc.header)
+		sink.seen = nil
+		from := time.Now()
+		func() {
+			defer func() { _ = recover() }()
+			e.ServeHTTP(httptest.NewRecorder(), req)
+		}()
+		to := time.Now()
+		if len(sink.seen) != 1 {
+			t.Fatalf("GET %s: %d observations, want 1", tc.path, len(sink.seen))
+		}
+		if err := checkMeasured(sink.seen[0], tc.want, from, to, tc.least); err != nil {
+			t.Errorf("GET %s with the header %q: %v", tc.path, tc.header, err)
+		}
+	}
+
+	at := time.Now()
+	good := observe.Observation{StartMilli: at.UnixMilli(), DurMicro: slow.Microseconds()}
+	for name, change := range map[string]func(*observe.Observation){
+		"no start":                    func(o *observe.Observation) { o.StartMilli = 0 },
+		"the time without the answer": func(o *observe.Observation) { o.DurMicro /= 2 },
+		"a start in seconds":          func(o *observe.Observation) { o.StartMilli /= 1000 },
+	} {
+		o := good
+		change(&o)
+		if checkMeasured(o, "", at, at.Add(2*slow), slow) == nil {
+			t.Errorf("an observation with %s passed", name)
+		}
+	}
+	if checkMeasured(good, cor, at, at.Add(2*slow), slow) == nil {
+		t.Error("an observation without the request's COR passed")
 	}
 }

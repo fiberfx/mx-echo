@@ -31,10 +31,15 @@ var (
 	errGone = errors.New("write: broken pipe")
 )
 
-// sink keeps every observation it is given.
-type sink struct{ seen []observe.Observation }
+// sink keeps every observation it is given: as it came in raw, and without its times in seen, so that a test states
+// the rest of it exactly.
+type sink struct{ seen, raw []observe.Observation }
 
-func (s *sink) Observe(o observe.Observation) { s.seen = append(s.seen, o) }
+func (s *sink) Observe(o observe.Observation) {
+	s.raw = append(s.raw, o)
+	o.StartMilli, o.DurMicro = 0, 0
+	s.seen = append(s.seen, o)
+}
 
 // counter mints the names 1, 2, 3 and so on at one millisecond, so a test knows the name of each request.
 func counter() func() reqid.ID {
@@ -458,3 +463,85 @@ type goneWriter struct {
 }
 
 func (w *goneWriter) FlushError() error { return errGone }
+
+// checkTimes returns an error unless o started between from and to and lasted at least least, and no longer than the
+// two are apart.
+func checkTimes(o observe.Observation, from, to time.Time, least time.Duration) error {
+	if o.StartMilli < from.UnixMilli() || o.StartMilli > to.UnixMilli() {
+		return fmt.Errorf("the start is %d, want it from %d to %d", o.StartMilli, from.UnixMilli(), to.UnixMilli())
+	}
+	if d := time.Duration(o.DurMicro) * time.Microsecond; d < least || d > to.Sub(from) {
+		return fmt.Errorf("the duration is %v, want it from %v to %v", d, least, to.Sub(from))
+	}
+	return nil
+}
+
+// TestWrapTimes holds that the times are the request's own: its start, and the time the handler took, a panic included.
+func TestWrapTimes(t *testing.T) {
+	const slow = 20 * time.Millisecond
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /slow", func(http.ResponseWriter, *http.Request) { time.Sleep(slow) })
+	mux.HandleFunc("GET /boom", func(http.ResponseWriter, *http.Request) { time.Sleep(slow); panic(errBoom) })
+	for _, path := range []string{"/slow", "/boom"} {
+		var s sink
+		h := stdhttp.Wrap(mux, observe.Observer{Sink: &s, Mint: counter()})
+		from := time.Now()
+		func() {
+			defer func() { _ = recover() }()
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+		}()
+		to := time.Now()
+		only(t, &s)
+		if err := checkTimes(s.raw[0], from, to, slow); err != nil {
+			t.Errorf("GET %s: %v", path, err)
+		}
+	}
+
+	at := time.Now()
+	for name, o := range map[string]observe.Observation{
+		"no times":            {},
+		"an earlier start":    {StartMilli: at.UnixMilli() - 1, DurMicro: slow.Microseconds()},
+		"no duration":         {StartMilli: at.UnixMilli()},
+		"nanoseconds for one": {StartMilli: at.UnixMilli(), DurMicro: int64(slow)},
+	} {
+		if checkTimes(o, at, at.Add(2*slow), slow) == nil {
+			t.Errorf("an observation with %s passed", name)
+		}
+	}
+}
+
+// TestWrapCorrelation holds that the observation carries the COR of the request's headers, by reqid's one rule, and
+// nothing that is not one.
+func TestWrapCorrelation(t *testing.T) {
+	const header, baggage = "mxe_cor_23obzcbapvupu2272222", "mxe_cor_23obzcbapvupu227222c"
+	for _, tc := range []struct {
+		name, header, baggage, want string
+	}{
+		{"no header", "", "", ""},
+		{"X-Correlation-ID", header, "", header},
+		{"Baggage", "", "k=v, bcs.correlation.id=" + baggage + ";p=1", baggage},
+		{"both: Baggage wins", header, "bcs.correlation.id=" + baggage, baggage},
+		{"text that is no id", "Bearer secret", "bcs.correlation.id=secret", ""},
+		{"an id of another kind", "mxe_req_23obzcbapvupu2272222", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s sink
+			h := stdhttp.Wrap(routes(), observe.Observer{Sink: &s, Mint: counter()})
+			r := httptest.NewRequest(http.MethodGet, "/quiet", nil)
+			if tc.header != "" {
+				r.Header.Set("X-Correlation-ID", tc.header)
+			}
+			if tc.baggage != "" {
+				r.Header.Set("Baggage", tc.baggage)
+			}
+			h.ServeHTTP(httptest.NewRecorder(), r)
+			o := only(t, &s)
+			if got := o.Correlation.String(); got != tc.want {
+				t.Errorf("the COR is %q, want %q", got, tc.want)
+			}
+			if line := string(o.AppendJSON(nil)); strings.Contains(line, "secret") {
+				t.Errorf("the line holds a header's text: %s", line)
+			}
+		})
+	}
+}

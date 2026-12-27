@@ -76,7 +76,8 @@ type Config struct {
 
 	// Stdout receives the bound address as one line, when the service accepts connections. Nil is os.Stdout.
 	Stdout io.Writer
-	// Stderr receives one JSON line per finished request, and nothing else. Nil is os.Stderr.
+	// Stderr receives one JSON line per finished request, and nothing else. Nil is the call channel when fv gave the
+	// process one (fibervisor.Supervision.Calls), so that fv records each request, and os.Stderr otherwise.
 	Stderr io.Writer
 }
 
@@ -85,12 +86,16 @@ type Config struct {
 // It names and observes each request, with fv's attempt when fv holds the process. It reads the supervision once,
 // before the first request.
 func (c Config) Run(ctx context.Context, h http.Handler) int {
+	sup, _ := fibervisor.Read()
 	stdout, stderr := c.Stdout, c.Stderr
 	if stdout == nil {
 		stdout = os.Stdout
 	}
 	if stderr == nil {
 		stderr = os.Stderr
+		if calls, ok := sup.Calls(); ok {
+			stderr = calls
+		}
 	}
 	logger := c.Logger
 	if logger == nil {
@@ -114,7 +119,6 @@ func (c Config) Run(ctx context.Context, h http.Handler) int {
 		}
 	}
 
-	sup, _ := fibervisor.Read()
 	var stop server.StopReport
 	err := server.StartConfig{
 		Address:         c.Address,

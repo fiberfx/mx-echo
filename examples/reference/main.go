@@ -74,7 +74,17 @@ func command(args []string, stderr io.Writer, serve func(addr string) int) int {
 func serve(addr string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), fibervisor.StopSignals()...)
 	defer cancel()
-	return run(ctx, addr, os.Stdout, os.Stderr)
+	return run(ctx, addr, os.Stdout, requestLines())
+}
+
+// requestLines is where the line of each request goes: the call channel when fv gave the process one, under
+// `fv run --calls lines`, and standard error otherwise.
+func requestLines() io.Writer {
+	sup, _ := fibervisor.Read()
+	if calls, ok := sup.Calls(); ok {
+		return calls
+	}
+	return os.Stderr
 }
 
 // run serves on addr until ctx ends and returns the exit status. It reads the supervision and the build once,

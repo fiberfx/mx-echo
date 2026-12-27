@@ -435,3 +435,49 @@ func TestSinkFunc(t *testing.T) {
 		t.Errorf("the sink received %v, want one observation equal to %v", got, o)
 	}
 }
+
+// cor is a COR of the registered system mxe, one of ecd-id's vectors.
+const cor = "mxe_cor_23obzcbapvupu2272222"
+
+// TestAppendJSONMeasured holds the three keys that follow the twelve: each is there when its fact is, and a line with
+// none of them is the line as it was before they existed.
+func TestAppendJSONMeasured(t *testing.T) {
+	flow, ok := reqid.ParseCorrelation(cor)
+	if !ok {
+		t.Fatalf("the COR %q did not parse", cor)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*observe.Observation)
+		want   string
+	}{
+		{"nothing", func(*observe.Observation) {}, ""},
+		{"a COR", func(o *observe.Observation) { o.Correlation = flow }, `,"cor":"` + cor + `"`},
+		{"the times", func(o *observe.Observation) { o.StartMilli, o.DurMicro = 1700000000000, 4200 },
+			`,"start_ms":1700000000000,"dur_us":4200`},
+		{"a request under a microsecond", func(o *observe.Observation) { o.StartMilli = 1700000000000 },
+			`,"start_ms":1700000000000,"dur_us":0`},
+		{"every fact", func(o *observe.Observation) {
+			o.Correlation, o.StartMilli, o.DurMicro = flow, 1700000000000, 4200
+		}, `,"cor":"` + cor + `","start_ms":1700000000000,"dur_us":4200`},
+		{"a duration with no start", func(o *observe.Observation) { o.DurMicro = 4200 }, ""},
+		{"a start before 1970", func(o *observe.Observation) { o.StartMilli, o.DurMicro = -1, 4200 }, ""},
+		{"a negative duration", func(o *observe.Observation) { o.StartMilli, o.DurMicro = 1, -1 }, `,"start_ms":1,"dur_us":0`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := routed(t)
+			before := string(o.AppendJSON(nil))
+			tc.change(&o)
+			line := o.AppendJSON(nil)
+			if want := strings.TrimSuffix(before, "}") + tc.want + "}"; string(line) != want {
+				t.Errorf("the line is\n%s\nwant\n%s", line, want)
+			}
+			if !json.Valid(line) {
+				t.Errorf("the line is not valid JSON: %s", line)
+			}
+			if allocs := appendAllocs(o, 512); allocs != 0 {
+				t.Errorf("the line allocates %v times, want 0", allocs)
+			}
+		})
+	}
+}

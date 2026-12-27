@@ -62,18 +62,21 @@ type edge struct {
 
 // ServeHTTP is next's ServeHTTP with a name before and one observation after.
 func (e *edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
 	id := e.observer.Mint()
 	named := r.WithContext(reqid.NewContext(r.Context(), id))
 	rec := &recorder{ResponseWriter: w, status: http.StatusOK}
 	panicked := true // still true in the deferred call only when a panic is unwinding; it is not recovered
-	defer func() { e.observer.Sink.Observe(e.observation(id, r, named, rec, panicked)) }()
+	defer func() { e.observer.Sink.Observe(e.observation(id, r, named, start, rec, panicked)) }()
 	e.next.ServeHTTP(rec, named)
 	panicked = false
 }
 
 // observation is the value for one finished request. r is the request ServeHTTP was given, whose context says
-// whether the client went away; named is the request next was given, which carries the mux's pattern.
-func (e *edge) observation(id reqid.ID, r, named *http.Request, rec *recorder, panicked bool) observe.Observation {
+// whether the client went away; named is the request next was given, which carries the mux's pattern; start is when
+// r reached the edge.
+func (e *edge) observation(id reqid.ID, r, named *http.Request, start time.Time, rec *recorder, panicked bool) observe.Observation {
+	duration := time.Since(start)
 	admission, pattern := observe.AdmissionUnknown, observe.None
 	if p := registeredPattern(named, rec); p != "" {
 		admission, pattern = observe.Routed, p
@@ -85,6 +88,9 @@ func (e *edge) observation(id reqid.ID, r, named *http.Request, rec *recorder, p
 		Kind: outcome.Classify(outcome.Facts{Status: rec.status, Routed: admission == observe.Routed,
 			Panicked: panicked, Gone: r.Context().Err() != nil}),
 		Status: rec.status, Committed: rec.wrote, Panicked: panicked,
+		// The header's name in its canonical form, for which Get allocates nothing.
+		Correlation: reqid.CorrelationOf(r.Header["Baggage"], r.Header.Get("X-Correlation-Id")),
+		StartMilli:  start.UnixMilli(), DurMicro: duration.Microseconds(),
 	}
 }
 

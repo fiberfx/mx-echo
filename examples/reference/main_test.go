@@ -201,6 +201,9 @@ type line struct {
 	Status      int    `json:"status"`
 	Committed   bool   `json:"committed"`
 	Panicked    bool   `json:"panicked"`
+	Cor         string `json:"cor"`
+	StartMS     int64  `json:"start_ms"`
+	DurUS       *int64 `json:"dur_us"`
 	Trace       string `json:"trace"`
 	AttemptNode string `json:"attempt_node"`
 }
@@ -220,6 +223,9 @@ func parse(stderr string) ([]line, error) {
 		var l line
 		if err := dec.Decode(&l); err != nil {
 			return nil, fmt.Errorf("line %d is not an observation: %v: %q", i+1, err, text)
+		}
+		if l.StartMS <= 0 || l.DurUS == nil || *l.DurUS < 0 {
+			return nil, fmt.Errorf("line %d does not say when its request ran: %q", i+1, text)
 		}
 		lines = append(lines, l)
 	}

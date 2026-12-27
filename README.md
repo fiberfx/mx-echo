@@ -151,7 +151,7 @@ func main() {
 }
 ```
 
-- **One start.** `Config.Run` writes the bound address to standard output once it accepts connections, then its log as JSON lines. Standard error holds one line per finished request.
+- **One start.** `Config.Run` writes the bound address to standard output once it accepts connections, then its log as JSON lines. Standard error holds one line per finished request, or fv's call channel does when fv gave the process one (unreleased).
 - **One stop.** It drains when the context ends. Under fv the drain ends before fv's kill, so a held request ends the service with status 2 instead of being killed.
 - **One exit status.** 0 after a drained stop, 2 after a forced one, 1 when the service could not serve or its work failed.
 - **Work beside the server.** `Config.Work` runs a worker loop once the address is bound. The stop cancels it and waits for it. An error it returns ends the service, so a service whose work is dead does not look healthy.
@@ -162,7 +162,7 @@ The package does not serve pages or assets, terminate TLS, or answer problem det
 
 ## Run under the fv supervisor (opt-in)
 
-`fibervisor` is for a service that fv holds. A service that does not import it carries none of it. The package writes no fv record and reaches fv over nothing: it starts no process, no goroutine and no `init`. Under fv, a service reads its supervision once at start:
+`fibervisor` is for a service that fv holds. A service that does not import it carries none of it. The package writes no fv record, and reaches fv over nothing but the call channel a service asks it for: it starts no process, no goroutine and no `init`. Under fv, a service reads its supervision once at start:
 
 ```go
 package main
@@ -212,6 +212,8 @@ What each piece gives:
 
 - `fibervisor.Read` returns the attempt as a `Supervision`: the trace, the attempt's path and `AttemptNode`, the node id that `fv show` and `fv stop` accept. When fv does not hold the process it returns the zero `Supervision` and false.
 - `fibervisor.LinesOf` writes one JSON line per observation, with `trace` and `attempt_node` added, so `fv show` can be run from any line. For the zero `Supervision`, or a value not in fv's shapes, it writes exactly what `fibervisor.Lines` writes.
+- `Supervision.Calls` (unreleased) returns the call channel fv gives a service under `fv run --calls lines`, or `calls: lines` in a stack, and false without one. Give it to `fibervisor.Lines` in place of standard error, and fv records each request beside the run: `fv calls` reads it back.
+- Each line says what became of one request: its name, the route's pattern, the method, the status. Since the unreleased version it also holds `start_ms` and `dur_us`, when the request reached the service and how long it took, and `cor`, the correlation id its headers carried, when they carried a valid one.
 - `fibervisor.StopSignals` names the signals fv stops a leaf with: SIGTERM and an interrupt. The package installs no handler.
 - `server.StopReport.ExitCode(err)` is the exit status of `main`: 0 after a requested, drained stop; 2 after a requested, forced one; 1 otherwise. It exits nothing. With `OnStop` unset, the report is zero and the status is 1.
 - `Supervision.RequestNode(id)` returns the node id fv would derive for a request under the attempt. It is derived, not recorded, so `fv show` refuses it.
@@ -222,7 +224,7 @@ What each piece gives:
 
 Each `Supervision` method returns a new value and changes nothing it is given.
 
-**Checked under a real fv** (the stand's fv row): `fv run` starts the reference service; `fv show` given the `attempt_node` of one of its lines exits 0 and names the service's pid; `fv show` refuses a request's id; after `fv stop` the service drains, exits 0 and leaves no process of its group. `rows/fibervisor-fv.rows.sh` also runs the reference under fv 0.1.0 with `--grace 1000` and a request held open: `DrainFor` gives a 500 ms drain, and the service exits 2 before fv's kill.
+**Checked under a real fv** (the stand's fv row): `fv run` starts the reference service; `fv show` given the `attempt_node` of one of its lines exits 0 and names the service's pid; `fv show` refuses a request's id; after `fv stop` the service drains, exits 0 and leaves no process of its group. `rows/fibervisor-fv.rows.sh` also runs the reference under fv 0.1.0 with `--grace 1000` and a request held open: `DrainFor` gives a 500 ms drain, and the service exits 2 before fv's kill. By hand, on Linux with fv of mx `0c9c6f53`: a service on `service.Config` under `fv run --calls lines` answered five requests, a panic among them, and `fv calls` gave back five lines with their start and duration, and the correlation id on the one request that carried a valid one.
 
 **Not yet run under a real fv:** `Env`, `LinkEnv` and `Transport`. The tests of `Grace` and `DrainFor` set `FV_GRACE_MS` themselves, as fv's door does.
 

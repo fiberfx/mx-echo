@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `code.jonnify.com/mx-echo/v7`: Added: `observe.Observation` gains `Correlation`, the COR of the request's headers by `reqid.CorrelationOf`, and `StartMilli` and `DurMicro`, when the request reached the edge and how long it took until the error handler had returned. Both edges, `Config.Observer` and `observe/stdhttp`, fill them. `AppendJSON`, and so `fibervisor.Lines` and `LinesOf`, writes them after the twelve keys as `cor`, `start_ms` and `dur_us`, each only when known: a reader that refuses an unknown key must learn the three. An `Observation` built without field names no longer compiles. Added: `fibervisor.Supervision.Calls` returns the call channel fv gives a service under `fv run --calls lines`. Changed: `service.Config` with no `Stderr` writes its request lines to that channel when there is one, and to standard error otherwise, as before.
+
 ## MX Echo v7.3.0 — 2026-12-26
 
 One package is added and nothing else changes: `service` holds the start, the stop, the loopback rules and the JSON answers that small services copied from each other.

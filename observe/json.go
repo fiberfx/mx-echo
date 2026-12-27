@@ -13,6 +13,10 @@ const hexDigits = "0123456789abcdef"
 //
 // The keys come in this order: id, link, attempt, build, method, admission, pattern, handler, kind, status,
 // committed, panicked. The zero ID and the zero Link are written "none" as well.
+//
+// Three keys follow only when their fact is there: cor, the request's COR; then start_ms and dur_us, both or neither,
+// when StartMilli is above 0. They are the names a reader of fv's call lines looks for, and such a reader takes a key
+// that is there for a fact: "none" would be an id that does not parse, and 0 a request of 1970.
 func (o Observation) AppendJSON(dst []byte) []byte {
 	dst = append(dst, `{"id":`...)
 	if o.ID.IsZero() {
@@ -50,6 +54,17 @@ func (o Observation) AppendJSON(dst []byte) []byte {
 	dst = strconv.AppendBool(dst, o.Committed)
 	dst = append(dst, `,"panicked":`...)
 	dst = strconv.AppendBool(dst, o.Panicked)
+	if !o.Correlation.IsZero() {
+		dst = append(dst, `,"cor":"`...)
+		dst, _ = o.Correlation.AppendText(dst)
+		dst = append(dst, '"')
+	}
+	if o.StartMilli > 0 {
+		dst = append(dst, `,"start_ms":`...)
+		dst = strconv.AppendInt(dst, o.StartMilli, 10)
+		dst = append(dst, `,"dur_us":`...)
+		dst = strconv.AppendInt(dst, max(o.DurMicro, 0), 10)
+	}
 	return append(dst, '}')
 }
 

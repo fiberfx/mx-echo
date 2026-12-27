@@ -44,7 +44,7 @@ func (a Admission) String() string {
 }
 
 // Observation is one value per request, made after the error handler ran. It holds no body and no header value
-// other than a parsed traceparent. It is not a supervision record. Every string in it may be kept.
+// other than a parsed traceparent and a parsed COR. It is not a supervision record. Every string in it may be kept.
 type Observation struct {
 	ID        reqid.ID     // the request's name
 	Link      reqid.Link   // the incoming traceparent, or the zero Link
@@ -58,6 +58,17 @@ type Observation struct {
 	Status    int          // the response's status as written, or as net/http writes it when nothing was
 	Committed bool         // the status line was written by the framework
 	Panicked  bool         // a panic unwound through the request path; then Status is on the wire only if Committed
+
+	// Correlation is the COR the request's headers carried, by reqid.CorrelationOf's rule: the flow the request belongs
+	// to, never its name. The zero Correlation when they carried no valid one.
+	Correlation reqid.Correlation
+
+	// StartMilli is the edge's clock when the request reached it, in Unix milliseconds, and DurMicro how long the
+	// request then took, in whole microseconds on a clock that does not step back: until the handler and the error
+	// handler had returned, not until the client had read the answer. StartMilli is 0 when nobody measured, and then
+	// DurMicro says nothing.
+	StartMilli int64
+	DurMicro   int64
 }
 
 // Sink receives each observation once, by value, on the request's goroutine.

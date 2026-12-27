@@ -45,12 +45,13 @@ func mintRequestID() reqid.ID {
 // serveObserved is serveHTTP's request path with a name before it and one observation after it. The
 // observation is deferred, so a panic is observed too; the panic itself is not recovered here.
 func (e *Echo) serveObserved(c *Context, r *http.Request) {
+	start := time.Now()
 	c.requestID = e.observer.Mint()
 
 	var err error
 	panicked := true // still true in the deferred call only when a panic is unwinding
 	defer func() {
-		e.observer.Sink.Observe(e.observation(c, r, err, panicked))
+		e.observer.Sink.Observe(e.observation(c, r, start, err, panicked))
 	}()
 
 	if e.premiddleware == nil {
@@ -67,8 +68,9 @@ func (e *Echo) serveObserved(c *Context, r *http.Request) {
 
 // observation reads what happened to one request from the Context. r is the request serveHTTP was given, not
 // c.Request(): a middleware may have replaced that one with a request whose context ends when the middleware
-// returns.
-func (e *Echo) observation(c *Context, r *http.Request, err error, panicked bool) observe.Observation {
+// returns. start is when r reached serveObserved.
+func (e *Echo) observation(c *Context, r *http.Request, start time.Time, err error, panicked bool) observe.Observation {
+	duration := time.Since(start)
 	admission, routePattern, handler := observe.BeforeRouting, observe.None, observe.None
 	if ri := c.route; ri != nil {
 		if c.path != "" {
@@ -113,6 +115,10 @@ func (e *Echo) observation(c *Context, r *http.Request, err error, panicked bool
 		Status:    res.Status,
 		Committed: res.Committed,
 		Panicked:  panicked,
+
+		Correlation: reqid.CorrelationOf(r.Header["Baggage"], r.Header.Get(HeaderXCorrelationID)),
+		StartMilli:  start.UnixMilli(),
+		DurMicro:    duration.Microseconds(),
 	}
 }
 

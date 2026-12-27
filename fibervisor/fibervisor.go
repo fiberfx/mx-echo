@@ -7,8 +7,11 @@
 // which under fv is the output the leaf inherits, and LinesOf adds the trace and the node to each line, so that
 // fv's own commands can be run from it. StopSignals names the signals fv stops a leaf with.
 //
-// What this package is not. It writes no fv record and reaches fv over nothing: an observation is the leaf's own
-// report about itself, kept beside fv's records and never among them, and a request is not a node of fv's tree.
+// Calls is the call channel fv gives a leaf it was asked to record the calls of.
+//
+// What this package is not. It writes no fv record, and it reaches fv over nothing but that channel, when a service
+// asks for it: an observation is the leaf's own report about itself, kept beside fv's records and never among them,
+// and a request is not a node of fv's tree.
 // It starts nothing: no process, no goroutine, no init. It is imported by a service, never by the root package,
 // by middleware or by a pure package, so a service that does not import it carries none of it.
 package fibervisor
@@ -169,9 +172,9 @@ func Build() string {
 //
 // The Write runs on the request's goroutine, under that lock: while w blocks, such as on a full pipe, every
 // request that ends waits behind it. Give Lines a writer that returns quickly. Standard error, where fv leaves a
-// leaf's output, is one only while whatever reads it keeps reading; a service that cannot rely on that gives a
-// writer that buffers and does not block, and that writer guards its own buffer, since the sink's lock covers
-// the Write alone.
+// leaf's output, is one only while whatever reads it keeps reading; the channel of Supervision.Calls is one while fv
+// holds the attempt. A service that cannot rely on either gives a writer that buffers and does not block, and that
+// writer guards its own buffer, since the sink's lock covers the Write alone.
 func Lines(w io.Writer) observe.Sink {
 	return &lines{w: w}
 }
