@@ -13,6 +13,29 @@ import (
 	"code.jonnify.com/mx-echo/v7/middleware"
 )
 
+func ExampleConfig_maxVisitors() {
+	e := echo.New()
+	e.Use(middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store:               ratemem.NewWithConfig(ratemem.Config{Rate: 20, MaxVisitors: 10_000}),
+		IdentifierExtractor: middleware.IdentifyByNetwork,
+	}))
+	e.GET("/", func(c *echo.Context) error { return c.String(http.StatusOK, "ok") })
+
+	// One IPv6 host asks from a new address each time, and still has one limit.
+	for i := range 21 {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = fmt.Sprintf("[2001:db8::%x]:1234", i)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, r)
+		if i >= 19 {
+			fmt.Println(rec.Code)
+		}
+	}
+	// Output:
+	// 200
+	// 429
+}
+
 func ExampleNewWithConfig() {
 	// Each client can send three requests immediately, then one per minute.
 	store := ratemem.NewWithConfig(ratemem.Config{

@@ -7,6 +7,7 @@ package middleware
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 
 	"code.jonnify.com/mx-echo/v7"
 )
@@ -46,6 +47,21 @@ type RateLimiterConfig struct {
 
 // Extractor is used to extract data from *echo.Context
 type Extractor func(c *echo.Context) (string, error)
+
+// IdentifyByNetwork is an [Extractor] that names a client by its network, from [echo.Context.RealIP]: an IPv4 address as
+// it is, and an IPv6 address by its /64. One IPv6 host usually holds a whole /64, so with its address alone it has a new
+// identifier, and a new limit, for each request.
+func IdentifyByNetwork(c *echo.Context) (string, error) {
+	ip := c.RealIP()
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip, nil // no address, as from an IPExtractor that names clients in its own way
+	}
+	if addr = addr.Unmap(); addr.Is4() {
+		return addr.String(), nil
+	}
+	return netip.PrefixFrom(addr, 64).Masked().String(), nil
+}
 
 // ErrRateLimitExceeded denotes an error raised when rate limit is exceeded
 var ErrRateLimitExceeded = echo.NewHTTPError(http.StatusTooManyRequests, "rate limit exceeded")

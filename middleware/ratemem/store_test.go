@@ -168,6 +168,93 @@ func TestStore_ExpiresIdleVisitor(t *testing.T) {
 	assert.True(t, allowed)
 }
 
+// bounded returns a store that remembers max visitors of one request an hour, and its clock.
+func bounded(max int) (store *Store, now *time.Time) {
+	store = NewWithConfig(Config{Rate: 1.0 / 3600, Burst: 1, ExpiresIn: time.Minute, MaxVisitors: max})
+	now = new(store.lastCleanup)
+	store.timeNow = func() time.Time { return *now }
+	return store, now
+}
+
+// known returns the visitors of a store, the one seen last first, and checks that both of its records agree.
+func known(t *testing.T, store *Store) (ids []string) {
+	t.Helper()
+	for place := store.order.Front(); place != nil; place = place.Next() {
+		id := place.Value.(string)
+		assert.Same(t, place, store.visitors[id].place)
+		ids = append(ids, id)
+	}
+	assert.Len(t, store.visitors, len(ids))
+	return ids
+}
+
+func TestStore_MaxVisitorsForgetsTheOneSeenLongestAgo(t *testing.T) {
+	store, _ := bounded(3)
+	allow := func(id string, want bool) {
+		t.Helper()
+		allowed, err := store.Allow(id)
+		assert.NoError(t, err)
+		assert.Equal(t, want, allowed, id)
+	}
+	allow("a", true)
+	allow("b", true)
+	allow("c", true)
+	allow("a", false) // seen again, so b is the oldest
+	assert.Equal(t, []string{"a", "c", "b"}, known(t, store))
+	allow("d", true)
+	assert.Equal(t, []string{"d", "a", "c"}, known(t, store))
+	allow("a", false) // a keeps its empty bucket
+	allow("b", true)  // b was forgotten, and has a full one
+	assert.Equal(t, []string{"b", "a", "d"}, known(t, store))
+}
+
+func TestStore_MaxVisitorsHoldsUnderAFlood(t *testing.T) {
+	store, _ := bounded(100)
+	for i := range 10_000 {
+		allowed, err := store.Allow(strconv.Itoa(i))
+		assert.NoError(t, err)
+		assert.True(t, allowed)
+		// A client that keeps asking stays known through the flood, and limited.
+		allowed, err = store.Allow("steady")
+		assert.NoError(t, err)
+		assert.Equal(t, i == 0, allowed)
+	}
+	assert.Len(t, known(t, store), 100)
+}
+
+func TestStore_MaxVisitorsWithCleanup(t *testing.T) {
+	store, now := bounded(3)
+	for _, id := range []string{"a", "b", "c"} {
+		_, _ = store.Allow(id)
+		*now = now.Add(25 * time.Second)
+	}
+	_, _ = store.Allow("c") // at 75 s: a was seen 75 s ago and expires, b 50 s ago and stays
+	assert.Equal(t, []string{"c", "b"}, known(t, store))
+	_, _ = store.Allow("d") // and there is room again
+	assert.Equal(t, []string{"d", "c", "b"}, known(t, store))
+}
+
+func TestStore_MaxVisitorsOfOne(t *testing.T) {
+	store, _ := bounded(1)
+	for i, want := range []bool{true, false, true, true} {
+		allowed, err := store.Allow([]string{"a", "a", "b", "a"}[i])
+		assert.NoError(t, err)
+		assert.Equal(t, want, allowed, i)
+	}
+	assert.Equal(t, []string{"a"}, known(t, store))
+}
+
+func TestStore_WithoutMaxVisitors(t *testing.T) {
+	for _, max := range []int{0, -1} {
+		store, _ := bounded(max)
+		for i := range 5_000 {
+			_, _ = store.Allow(strconv.Itoa(i))
+		}
+		assert.Len(t, store.visitors, 5_000)
+		assert.Nil(t, store.order)
+	}
+}
+
 func TestNew(t *testing.T) {
 	defaults := New(1.5)
 	assert.Equal(t, 1.5, defaults.rate)
@@ -297,6 +384,19 @@ func BenchmarkStore_conc100_10000(b *testing.B) {
 	benchmarkStore(store, 100, 10000, b)
 }
 
+func BenchmarkStore_MaxVisitors(b *testing.B) {
+	for name, visitors := range map[string]int{"known": 4096, "flood": 100_000} {
+		b.Run(name, func(b *testing.B) {
+			store := NewWithConfig(Config{Rate: 100, Burst: 200, MaxVisitors: 4096})
+			addrs := generateAddressList(visitors)
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				_, _ = store.Allow(addrs[i%visitors])
+			}
+		})
+	}
+}
+
 // TestStore_TOCTOUFix verifies that the TOCTOU race condition is fixed
 // by ensuring timeNow() is only called once per Allow() call
 func TestStore_TOCTOUFix(t *testing.T) {
@@ -374,9 +474,10 @@ func TestStore_RaceDetection(t *testing.T) {
 	t.Parallel()
 
 	store := NewWithConfig(Config{
-		Rate:      100,
-		Burst:     200,
-		ExpiresIn: 1 * time.Second,
+		Rate:        100,
+		Burst:       200,
+		ExpiresIn:   1 * time.Second,
+		MaxVisitors: 3, // fewer than the users, so they push each other out
 	})
 
 	const goroutines = 100

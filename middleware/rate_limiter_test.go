@@ -6,6 +6,7 @@ package middleware
 
 import (
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -361,3 +362,38 @@ func TestRateLimiterWithConfig_beforeFunc(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, true, beforeRan)
 }
+
+func TestIdentifyByNetwork(t *testing.T) {
+	for _, tc := range []struct{ remote, want string }{
+		{"192.0.2.7:1234", "192.0.2.7"},
+		{"[::ffff:192.0.2.7]:1234", "192.0.2.7"},
+		{"[2001:db8:1:2:3:4:5:6]:1234", "2001:db8:1:2::/64"},
+		{"[2001:db8:1:2:ffff::]:1234", "2001:db8:1:2::/64"},
+		{"[2001:db8:1:3::1]:1234", "2001:db8:1:3::/64"},
+		{"[fe80::1%eth0]:1234", "fe80::/64"},
+		{"a-socket", "a-socket"},
+	} {
+		e := echo.New()
+		var got string
+		e.IPExtractor = func(r *http.Request) string {
+			if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+				return host
+			}
+			return r.RemoteAddr
+		}
+		e.GET("/", func(c *echo.Context) error { return c.NoContent(http.StatusNoContent) }, RateLimiterWithConfig(RateLimiterConfig{
+			IdentifierExtractor: IdentifyByNetwork,
+			Store:               storeFunc(func(identifier string) (bool, error) { got = identifier; return true, nil }),
+		}))
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = tc.remote
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, r)
+		assert.Equal(t, http.StatusNoContent, w.Code)
+		assert.Equal(t, tc.want, got, tc.remote)
+	}
+}
+
+type storeFunc func(identifier string) (bool, error)
+
+func (f storeFunc) Allow(identifier string) (bool, error) { return f(identifier) }

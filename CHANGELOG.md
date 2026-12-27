@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `code.jonnify.com/mx-echo/middleware/ratemem/v7`: Added: `Config.MaxVisitors`, how many visitors the store remembers at most ([when to set it](README.md#choose-a-rate-limiter-store)). A client that keeps changing its identifier could fill the memory: a million hold about 200 MB until they have been idle for `ExpiresIn`. When the store is full, the visitor seen longest ago is forgotten. Without it there is no limit, as before.
+- `code.jonnify.com/mx-echo/v7`: Added: `middleware.IdentifyByNetwork`, an `IdentifierExtractor` for the rate limiter that names an IPv6 client by its /64 and an IPv4 client by its address. The default names each address, and one IPv6 host has 2^64 of them.
+
 ## MX Echo v7.5.0 — 2026-12-28
 
 Package `site` serves a built page with one set of rules for caching, tags, compressed files and private names. Nothing that v7.4.0 had changes.

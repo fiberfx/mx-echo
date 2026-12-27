@@ -381,6 +381,18 @@ Up to v7.0.3 the memory store was `middleware.NewRateLimiterMemoryStore(20)`. Fr
 | `DefaultRateLimiterMemoryStoreConfig` | `DefaultConfig` |
 | `Visitor` | `Visitor` |
 
+**Clients that change their address (unreleased).** The memory store remembers each client until it has been idle for `ExpiresIn`, 3 minutes by default. A client with many addresses can fill the memory in that time: a million hold about 200 MB. It also gets a new limit with each address. On a public server, set both of these:
+
+```go
+e.Use(middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+	Store:               ratemem.NewWithConfig(ratemem.Config{Rate: 20, MaxVisitors: 10_000}),
+	IdentifierExtractor: middleware.IdentifyByNetwork,
+}))
+```
+
+- `MaxVisitors` is how many clients the store remembers at most; 10,000 hold about 3 MB. When a new one comes and the store is full, the one seen longest ago is forgotten, and has a full bucket should it come back. Choose more than the clients you expect within `ExpiresIn`. Without it there is no limit, as before.
+- `middleware.IdentifyByNetwork` names an IPv6 client by its /64, which one host usually holds whole, and an IPv4 client by its address. It works with any store and takes the address from `c.RealIP()`, so behind a proxy set `Echo.IPExtractor` first, or all clients share the proxy's limit.
+
 ## Open the workspace
 
 Open the directory containing [go.mod](go.mod) in GoLand or another Go editor. The commands below cover the root module. Go stops at nested module boundaries. Repeat the commands in `middleware/ratemem/` and `ownerstore/` to check each store.

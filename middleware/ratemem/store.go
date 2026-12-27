@@ -7,6 +7,7 @@
 package ratemem
 
 import (
+	"container/list"
 	"math"
 	"strconv"
 	"sync"
@@ -31,6 +32,9 @@ type Store struct {
 	expiresIn   time.Duration
 	lastCleanup time.Time
 
+	maxVisitors int
+	order       *list.List // the identifiers, the one seen last first; nil without a MaxVisitors
+
 	timeNow func() time.Time
 }
 
@@ -38,6 +42,7 @@ type Store struct {
 type Visitor struct {
 	*rate.Limiter
 	lastSeen time.Time
+	place    *list.Element // in Store.order, nil without a MaxVisitors
 }
 
 // New allows rateLimit requests per second per identifier.
@@ -62,6 +67,10 @@ func NewWithConfig(config Config) (store *Store) {
 	if config.Burst == 0 {
 		store.burst = int(math.Max(1, math.Ceil(float64(config.Rate))))
 	}
+	if config.MaxVisitors > 0 {
+		store.maxVisitors = config.MaxVisitors
+		store.order = list.New()
+	}
 	store.visitors = make(map[string]*Visitor)
 	store.timeNow = time.Now
 	store.lastCleanup = store.timeNow()
@@ -77,6 +86,12 @@ type Config struct {
 	// ExpiresIn is the idle time after which a visitor can be removed on cleanup.
 	// Zero or negative uses [DefaultConfig].ExpiresIn.
 	ExpiresIn time.Duration
+	// MaxVisitors is how many visitors are remembered at most, so that a client that keeps changing its identifier
+	// cannot fill the memory. When a new one comes and the store is full, the one seen longest ago is forgotten: should
+	// it come back, it has a full bucket. Choose more than the clients you expect within ExpiresIn. It counts visitors
+	// and not bytes, so an extractor of your own should return a short identifier.
+	// Zero or negative sets no limit.
+	MaxVisitors int
 }
 
 // DefaultConfig supplies the default visitor expiry.
@@ -106,7 +121,15 @@ func (store *Store) allow(identifier string) (*rate.Limiter, bool) {
 	if !exists {
 		limiter = new(Visitor)
 		limiter.Limiter = rate.NewLimiter(rate.Limit(store.rate), store.burst)
+		if store.order != nil {
+			if len(store.visitors) >= store.maxVisitors {
+				store.forget(store.order.Back().Value.(string))
+			}
+			limiter.place = store.order.PushFront(identifier)
+		}
 		store.visitors[identifier] = limiter
+	} else if limiter.place != nil {
+		store.order.MoveToFront(limiter.place)
 	}
 	now := store.timeNow()
 	limiter.lastSeen = now
@@ -139,8 +162,16 @@ of users who haven't visited again after the configured expiry time has elapsed
 func (store *Store) cleanupStaleVisitors(now time.Time) {
 	for id, visitor := range store.visitors {
 		if now.Sub(visitor.lastSeen) > store.expiresIn {
-			delete(store.visitors, id)
+			store.forget(id)
 		}
 	}
 	store.lastCleanup = now
+}
+
+// forget removes a visitor. The caller holds the mutex.
+func (store *Store) forget(identifier string) {
+	if place := store.visitors[identifier].place; place != nil {
+		store.order.Remove(place)
+	}
+	delete(store.visitors, identifier)
 }
