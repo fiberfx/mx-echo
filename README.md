@@ -6,21 +6,21 @@
 
 MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the v5.4.7 fixes adapted to v7. Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were.
 
-The minimum Go version is **1.27.4**. The latest release is **v7.3.0**.
+The minimum Go version is **1.27.4**. The latest release is **v7.4.0**.
 
 ## Install
 
 **HTTP.** The router and middleware need only the root module, `code.jonnify.com/mx-echo/v7`. It has no SQLite dependency. Run this command in the directory containing your application's `go.mod`.
 
 ```sh
-go get code.jonnify.com/mx-echo/v7@v7.3.0
+go get code.jonnify.com/mx-echo/v7@v7.4.0
 ```
 
 Add the imports from the HTTP example below, then run `go mod tidy` in your application.
 
 **Optional SQLite storage.** Import `code.jonnify.com/mx-echo/ownerstore/v7` from its own module. To try it from source, [add the store to your workspace](#develop-with-an-application).
 
-**In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.3.0`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
+**In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.4.0`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
 
 Before each release, the offline release trial (`rows/trial-proxy.sh`) serves all three modules on a local Go proxy.
 
@@ -151,11 +151,11 @@ func main() {
 }
 ```
 
-- **One start.** `Config.Run` writes the bound address to standard output once it accepts connections, then its log as JSON lines. Standard error holds one line per finished request, or fv's call channel does when fv gave the process one (unreleased).
+- **One start.** `Config.Run` writes the bound address to standard output once it accepts connections, then its log as JSON lines. Standard error holds one line per finished request, or fv's call channel does when fv gave the process one (since v7.4.0).
 - **One stop.** It drains when the context ends. Under fv the drain ends before fv's kill, so a held request ends the service with status 2 instead of being killed.
 - **One exit status.** 0 after a drained stop, 2 after a forced one, 1 when the service could not serve or its work failed.
 - **Work beside the server.** `Config.Work` runs a worker loop once the address is bound. The stop cancels it and waits for it. An error it returns ends the service, so a service whose work is dead does not look healthy.
-- **This machine only.** `LoopbackPort` refuses an address that other hosts could reach, and `HostGuard` refuses a request whose Host is not this machine's, as a page with a rebound DNS name sends it, and (unreleased) a write that a page of another origin made the browser send. `Run` applies neither by itself; it refuses an empty address (unreleased), which would listen on every interface.
+- **This machine only.** `LoopbackPort` refuses an address that other hosts could reach, and `HostGuard` refuses a request whose Host is not this machine's, as a page with a rebound DNS name sends it, and (since v7.4.0) a write that a page of another origin made the browser send. `Run` applies neither by itself; it refuses an empty address (since v7.4.0), which would listen on every interface.
 - **JSON.** `HandlerFunc` answers the error a handler returns. The client reads the reason of a `Refusal` and nothing of any other error: `Unavailable(err)` is a 503 that hides its cause. `ReadJSON` refuses unknown fields, a second value and a body over the limit, and says what is wrong with the body in words of its own.
 
 The package does not serve pages or assets, terminate TLS, or answer problem details (`ecd/problem` does). A service that needs another composition uses the packages below it, as [examples/reference](examples/reference/) does.
@@ -212,13 +212,13 @@ What each piece gives:
 
 - `fibervisor.Read` returns the attempt as a `Supervision`: the trace, the attempt's path and `AttemptNode`, the node id that `fv show` and `fv stop` accept. When fv does not hold the process it returns the zero `Supervision` and false.
 - `fibervisor.LinesOf` writes one JSON line per observation, with `trace` and `attempt_node` added, so `fv show` can be run from any line. For the zero `Supervision`, or a value not in fv's shapes, it writes exactly what `fibervisor.Lines` writes.
-- `Supervision.Calls` (unreleased) returns the call channel fv gives a service under `fv run --calls lines`, or `calls: lines` in a stack, and false without one. Give it to `fibervisor.Lines` in place of standard error, and fv records each request beside the run: `fv calls` reads it back.
-- Each line says what became of one request: its name, the route's pattern, the method, the status. Since the unreleased version it also holds `start_ms` and `dur_us`, when the request reached the service and how long it took, and `cor`, the correlation id its headers carried, when they carried a valid one.
+- `Supervision.Calls` (since v7.4.0) returns the call channel fv gives a service under `fv run --calls lines`, or `calls: lines` in a stack, and false without one. Give it to `fibervisor.Lines` in place of standard error, and fv records each request beside the run: `fv calls` reads it back.
+- Each line says what became of one request: its name, the route's pattern, the method, the status. Since v7.4.0 it also holds `start_ms` and `dur_us`, when the request reached the service and how long it took, and `cor`, the correlation id its headers carried, when they carried a valid one.
 - `fibervisor.StopSignals` names the signals fv stops a leaf with: SIGTERM and an interrupt. The package installs no handler.
 - `server.StopReport.ExitCode(err)` is the exit status of `main`: 0 after a requested, drained stop; 2 after a requested, forced one; 1 otherwise. It exits nothing. With `OnStop` unset, the report is zero and the status is 1.
-- `Supervision.RequestNode(id)` returns the node id fv would derive for a request under the attempt. It is derived, not recorded, so `fv show` refuses it.
+- `Supervision.RequestNode(id)` returns the node id fv would derive for a request under the attempt. It is derived, not recorded, so `fv show` refuses it, unless the request's line went to fv's call channel: then `fv show` answers with that line.
 - `Supervision.Transport(next)` sends each outgoing request whose context names a request with a `traceparent` naming that node. Use it as `&http.Client{Transport: sup.Transport(nil)}`.
-- `Supervision.Env(base)` gives a child process the environment under which `fv run` records it as a child of the attempt. `Supervision.LinkEnv(base, id)` gives one under which fv records a new root in the same trace, linked to the request. A nil base is `os.Environ()`, as with `os/exec`.
+- `Supervision.Env(base)` gives a child process the environment under which `fv run` records it as a child of the attempt, without `FV_CALLS`, whose descriptor the child does not get. `Supervision.LinkEnv(base, id)` gives one under which fv records a new root in the same trace, linked to the request. A nil base is `os.Environ()`, as with `os/exec`.
 - `Supervision.Grace` returns the stop grace fv gives the attempt, from `FV_GRACE_MS`, which fv sets for every leaf. It reports false when the process is not under fv, or is under an fv older than mx `335936bd` (21 Nov 2026): the grace is unknown, not zero.
 - `Supervision.DrainFor(want)` returns the drain to give `server.StartConfig.GracefulTimeout`, so that fv's kill does not land in the middle of a drain: `want` while the grace is unknown, otherwise the grace less 500 ms, raised to 100 ms if lower, then capped by a positive `want`, which is never lengthened. Under a known grace a `want` of 0 or less is read as no want. The reference service passes it as its `GracefulTimeout`.
 
@@ -235,7 +235,7 @@ Each `Supervision` method returns a new value and changes nothing it is given.
 - **Defaults are unchanged.** With none of the v6.8.0 additions used, the request path and every default are those of v6.7.1.
 - **No cost when off.** With no observer set, the request path is the one of v6.1.0, and a routed request allocates nothing more.
 
-MX Echo follows semantic versioning under the `/v7` module path. Minor releases add opt-in API. Patch releases fix behaviour and change no exported identifier.
+MX Echo follows semantic versioning under the `/v7` module path. Minor releases add API, and where one changes what existing code does, as v7.4.0 does, the changelog says so. Patch releases fix behaviour and change no exported identifier.
 
 ### Upgrading
 

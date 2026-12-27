@@ -20,9 +20,11 @@ Open the directory containing `go.mod` and run `go list ./...` or `go test ./...
 - [Route metadata](README.md#use-route-metadata) is available separately from `code.jonnify.com/mx-echo/v7/route`. The alias `echo.RouteInfo` refers to `route.Info`, so reflection reports the name `Info`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` keep their names. All four types are defined in `route`.
 - [Rate limiting](README.md#choose-a-rate-limiter-store) requires a store. Keep custom stores in `middleware.RateLimiter(store)`. For the memory store, import `code.jonnify.com/mx-echo/middleware/ratemem/v7`. v7.0.3 and earlier use `middleware.NewRateLimiterMemoryStore`; from v7.1.0 use `ratemem.New` or `ratemem.NewWithConfig`.
 
-## Unreleased: a request's times, its correlation id and fv's call channel
+## Added in v7.4.0: a request's times, its correlation id and fv's call channel
 
-An observation line holds `start_ms`, `dur_us` and, when the request's headers carried a valid one, `cor`. `fibervisor.Supervision.Calls` returns the channel fv gives a service under `fv run --calls lines`, and `service.Config` writes its lines there when `Stderr` is not set. It is in this source tree and in no release up to v7.3.0.
+An observation line holds `start_ms`, `dur_us` and, when the request's headers carried a valid one, `cor`. `fibervisor.Supervision.Calls` returns the channel fv gives a service under `fv run --calls lines`, and `service.Config` writes its lines there when `Stderr` is not set.
+
+Package `service` is stricter: `ReadJSON` words what is wrong with a body and shows no other error's text, `HostGuard` also answers 403 to a write that a page of another origin made a browser send, and `Config.Run` refuses an empty `Address`.
 
 ## Added in v7.3.0: package `service`
 

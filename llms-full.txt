@@ -352,7 +352,7 @@ One start, one stop and one exit status for a small service over any `http.Handl
 import "code.jonnify.com/mx-echo/v7/service"
 
 service.Signals() (context.Context, context.CancelFunc)       // ends on SIGTERM and an interrupt
-service.Config{Address, GracefulTimeout, Work, BeforeServeFunc, Logger, Stdout, Stderr}
+service.Config{Address, GracefulTimeout, Work, BeforeServeFunc, Logger, Stdout, Stderr} // a nil Stderr: fv's call channel when there is one (since v7.4.0), else os.Stderr
 (service.Config).Run(ctx context.Context, h http.Handler) int // ExitDrained 0, ExitFailed 1, ExitForced 2
 
 service.LoopbackPort(addr string) (int, error)                // ErrAddress when other hosts could reach addr
