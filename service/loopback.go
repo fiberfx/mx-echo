@@ -39,7 +39,7 @@ func LoopbackPort(addr string) (int, error) {
 // there, and the Host, which is then not this machine's loopback interface, tells. Or it posts a form or plain text to
 // 127.0.0.1 itself, and what the browser says of the origin tells (http.CrossOriginProtection): Sec-Fetch-Site, or the
 // Origin of an older browser. A page on another port of this machine counts as another site. GET, HEAD and OPTIONS
-// pass from any origin, so they must change nothing. A request without those headers, as a tool sends it, passes.
+// pass from any origin, so they must change nothing; a WebSocket opens with a GET, and its handler checks the origin. A request without those headers, as a tool sends it, passes.
 //
 // It is for a service that people and tools of this machine reach directly. A service behind a proxy that keeps
 // the public Host refuses every request with it.
