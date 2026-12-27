@@ -9,9 +9,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"code.jonnify.com/mx-echo/v7/fibervisor"
@@ -25,6 +27,11 @@ const callsChild = "MX_ECHO_CALLS_CHILD"
 func TestCallsChild(t *testing.T) {
 	if os.Getenv(callsChild) == "" {
 		t.Skip("TestCalls runs this in a process of its own")
+	}
+	if os.Getenv("MX_ECHO_CALLS_SIGNALS") != "" {
+		// As a service does before it reads its supervision. On macOS the runtime then opens a pipe of its own, whose
+		// ends take the lowest free descriptors.
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGTERM)
 	}
 	sup, _ := fibervisor.Read()
 	w, ok := sup.Calls()
@@ -114,6 +121,8 @@ func TestCalls(t *testing.T) {
 		{"not under fv", w, []string{"TRACEPARENT=", "FV_PATH=", "FV_TRACE=", "FV_CALLS=3"}},
 		{"a descriptor that is not open", nil, append(attempt(), "FV_CALLS=93")},
 		{"a file of the process", file, append(attempt(), "FV_CALLS=3")},
+		{"the end of a pipe that is read", r, append(attempt(), "FV_CALLS=3")},
+		{"inherited without the descriptor, by a service", nil, append(attempt(), "FV_CALLS=3", "MX_ECHO_CALLS_SIGNALS=1")},
 		{"standard output", w, append(attempt(), "FV_CALLS=1")},
 		{"no number", w, append(attempt(), "FV_CALLS=3x")},
 	} {

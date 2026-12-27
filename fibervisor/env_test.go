@@ -13,9 +13,9 @@ import (
 	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
-// childBase is a base a service gives Env: entries of its own, a stale entry for three of fv's names, and an
-// entry with no '='.
-var childBase = []string{"PATH=/bin", "TRACEPARENT=" + staleParent, "A=1", "FV_PATH=" + fvRequest + "/run/a9", "NOEQ", "HOME=/old"}
+// childBase is a base a service gives Env: entries of its own, a stale entry for three of fv's names, an entry with
+// no '=', and the call channel fv named for the service itself.
+var childBase = []string{"PATH=/bin", "TRACEPARENT=" + staleParent, "A=1", "FV_PATH=" + fvRequest + "/run/a9", "NOEQ", "HOME=/old", "FV_CALLS=3"}
 
 // childState sets the state this process has for the rest of the test: FV_STATE and HOME set, XDG_STATE_HOME not,
 // and FV_CRASH set, which no child may inherit through Env.
@@ -42,7 +42,8 @@ func lookup(env []string, name string) []string {
 }
 
 // checkFrame returns an error unless env places a child as fv's frame says: TRACEPARENT once with traceparent,
-// FV_PATH once with path and FV_TRACE once with trace, each absent when its want is "", and no FV_CRASH.
+// FV_PATH once with path and FV_TRACE once with trace, each absent when its want is "", and neither FV_CRASH nor
+// FV_CALLS.
 func checkFrame(env []string, traceparent, path, trace string) error {
 	for _, v := range []struct{ name, want string }{{"TRACEPARENT", traceparent}, {"FV_PATH", path}, {"FV_TRACE", trace}} {
 		got := lookup(env, v.name)
@@ -53,8 +54,10 @@ func checkFrame(env []string, traceparent, path, trace string) error {
 			return fmt.Errorf("%s=%q, want [%q]", v.name, got, v.want)
 		}
 	}
-	if got := lookup(env, "FV_CRASH"); len(got) != 0 {
-		return fmt.Errorf("FV_CRASH=%q reached the child", got)
+	for _, name := range []string{"FV_CRASH", "FV_CALLS"} {
+		if got := lookup(env, name); len(got) != 0 {
+			return fmt.Errorf("%s=%q reached the child", name, got)
+		}
 	}
 	return nil
 }

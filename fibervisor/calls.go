@@ -17,13 +17,16 @@ const callsEnv = "FV_CALLS"
 // line written there beside the run, and `fv calls` reads it back: a finished request is then a call of the attempt.
 // Give the channel to Lines, whose line holds the key fv names a call by.
 //
-// It is false for the zero Supervision, without FV_CALLS, and when the descriptor FV_CALLS names is not an open pipe.
-// The last is a process that inherited fv's variables and not the descriptor: the number may by then be a file of its
-// own, which Calls neither writes to nor closes. Windows has no fv, and there it is always false.
+// It is false for the zero Supervision, without FV_CALLS, and when the descriptor FV_CALLS names is not an open pipe
+// this process may write to. The last is a process that inherited fv's variables and not the descriptor: the number may
+// by then be a file of its own, which Calls neither writes to nor closes. A pipe of its own whose write end took that
+// number before the first call is one it cannot tell from fv's; Env and LinkEnv leave FV_CALLS out of a child's
+// environment. Windows has no fv, and there it is always false.
 //
 // The first call decides for the process, and the channel stays open until the process ends, when fv ends the
-// attempt's lines. A child the service starts does not inherit it. fv takes a line of at most 4,096 bytes, and a Write
-// waits only while the pipe is full, which is one sync of fv's at the longest.
+// attempt's lines. A child started after it does not inherit the channel; one started before it does. fv takes a line of
+// at most 4,096 bytes. A Write waits only while the pipe is full, as a write to standard error does, and is lost when
+// fv is gone.
 func (s Supervision) Calls() (io.Writer, bool) {
 	if !s.held() {
 		return nil, false

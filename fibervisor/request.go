@@ -5,7 +5,8 @@ package fibervisor
 import "code.jonnify.com/mx-echo/v7/reqid"
 
 // RequestNode returns the node id fv would derive for the request named id under this attempt, the path
-// s.Path+"/q"+id: derived, not recorded. fv holds no record for it, so fv show refuses it. It is false for the zero
+// s.Path+"/q"+id: derived, not recorded. fv holds no record for it, so fv show refuses it, unless the request's line
+// went to the call channel (Supervision.Calls): then fv show answers with that line. It is false for the zero
 // Supervision or the zero ID, and for a Supervision whose Trace or AttemptNode is not the shape Read gives.
 func (s Supervision) RequestNode(id reqid.ID) (string, bool) {
 	if !s.held() || id.IsZero() {
