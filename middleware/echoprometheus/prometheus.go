@@ -97,7 +97,8 @@ type HandlerConfig struct {
 
 // PushGatewayConfig contains the configuration for pushing to a Prometheus push gateway.
 type PushGatewayConfig struct {
-	// PushGatewayURL is push gateway URL in format http://domain:port
+	// PushGatewayURL is the address each push goes to, the job included: http://domain:port/metrics/job/NAME. A gateway
+	// answers 405 to its bare address.
 	PushGatewayURL string
 
 	// PushInterval in ticker interval for pushing gathered metrics to the Gateway. A push that the gateway has not answered
@@ -269,31 +270,31 @@ func (conf MiddlewareConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			values[0] = strconv.Itoa(status)
 			values[1] = c.Request().Method
 			values[2] = c.Request().Host
-			values[3] = strings.ToValidUTF8(url, "\uFFFD") // \uFFFD is � https://en.wikipedia.org/wiki/Specials_(Unicode_block)#Replacement_character
+			values[3] = url
 			for _, cv := range customValuers {
 				values[cv.index] = cv.valueFunc(c, err)
 			}
-			if obs, err := requestDuration.GetMetricWithLabelValues(values...); err == nil {
-				obs.Observe(elapsed)
-			} else {
-				return fmt.Errorf("failed to label request duration metric with values, err: %w", err)
+			for i, value := range values {
+				// A client can send bytes that are no UTF-8 in a path and, over HTTP/2, in a host and a method. Prometheus refuses them.
+				values[i] = strings.ToValidUTF8(value, "\uFFFD") // \uFFFD is � https://en.wikipedia.org/wiki/Specials_(Unicode_block)#Replacement_character
 			}
-			if obs, err := requestCount.GetMetricWithLabelValues(values...); err == nil {
-				obs.Inc()
-			} else {
-				return fmt.Errorf("failed to label request count metric with values, err: %w", err)
-			}
-			if obs, err := requestSize.GetMetricWithLabelValues(values...); err == nil {
-				obs.Observe(float64(reqSz))
-			} else {
-				return fmt.Errorf("failed to label request size metric with values, err: %w", err)
-			}
-			if obs, err := responseSize.GetMetricWithLabelValues(values...); err == nil {
-				if resp != nil {
-					obs.Observe(float64(resp.Size))
+			// The metrics never replace the handler's answer: what cannot be recorded is logged.
+			record := func(vec prometheus.ObserverVec, value float64) {
+				if obs, lErr := vec.GetMetricWithLabelValues(values...); lErr == nil {
+					obs.Observe(value)
+				} else {
+					c.Logger().Error("echoprometheus: request not recorded", "error", lErr)
 				}
+			}
+			record(requestDuration, elapsed)
+			if counter, lErr := requestCount.GetMetricWithLabelValues(values...); lErr == nil {
+				counter.Inc()
 			} else {
-				return fmt.Errorf("failed to label response size metric with values, err: %w", err)
+				c.Logger().Error("echoprometheus: request not counted", "error", lErr)
+			}
+			record(requestSize, float64(reqSz))
+			if resp != nil {
+				record(responseSize, float64(resp.Size))
 			}
 
 			return err
@@ -376,7 +377,7 @@ func computeApproximateRequestSize(r *http.Request) int {
 //
 //	go func() {
 //		config := echoprometheus.PushGatewayConfig{
-//			PushGatewayURL: "https://host:9080",
+//			PushGatewayURL: "https://host:9080/metrics/job/myapp",
 //			PushInterval:   10 * time.Millisecond,
 //		}
 //		if err := echoprometheus.RunPushGatewayGatherer(context.Background(), config); !errors.Is(err, context.Canceled) {
@@ -405,14 +406,13 @@ func RunPushGatewayGatherer(ctx context.Context, config PushGatewayConfig) error
 		Transport: config.ClientTransport,
 		Timeout:   max(config.PushInterval, minPushTimeout), // else a gateway that never answers stops the pushes for good
 	}
-	out := &bytes.Buffer{}
 
 	ticker := time.NewTicker(config.PushInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
-			out.Reset()
+			out := &bytes.Buffer{} // a new one: the transport may still read the last one after an early answer
 			err := WriteGatheredMetrics(out, config.Gatherer)
 			if err != nil {
 				if hErr := config.ErrorHandler(fmt.Errorf("failed to create metrics: %w", err)); hErr != nil {

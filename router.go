@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"code.jonnify.com/mx-echo/v7/route/pattern"
@@ -474,6 +475,15 @@ func (r *DefaultRouter) Remove(method string, path string) error {
 	}
 	nodeToRemove.setHandler(method, nil)
 	r.routes = append(r.routes[:rIndex], r.routes[rIndex+1:]...)
+	if nodeToRemove.originalPath == path {
+		// a 405 of this node must not carry the path that is gone; the route added last gives it, as in insert
+		for _, rr := range slices.Backward(r.routes) {
+			if m := nodeToRemove.methods.find(rr.Method, false, false); m != nil && m.orgRouteInfo.Path == rr.Path {
+				nodeToRemove.originalPath = m.Path
+				break
+			}
+		}
+	}
 
 	if !nodeToRemove.hasRoute() && nodeToRemove.isLeaf {
 		// TODO: if !nodeToRemove.isLeaf and has at least 2 children merge paths for remaining nodes?

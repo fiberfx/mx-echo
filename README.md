@@ -290,7 +290,7 @@ api := e.Group("/api", echojwt.JWT(secret))      // 401 without a valid token; t
 What differs from LabStack's:
 
 - **`echojwt`** refuses an empty `[]byte` as a signing key, as a secret that is not set gives, also inside a `jwt.VerificationKeySet`, and a key of zero bytes only, which HMAC pads to the same: when the middleware is made, or, for a key from `KeyFunc`, when a token comes. Anybody can sign a token with the empty key. It also refuses a `TokenLookup` that names no known source, such as `cookies:token`, and `ErrorHandler` never gets a nil error.
-- **`echoprometheus`** goes on when the push gateway cannot be reached; LabStack's `RunPushGatewayGatherer` ends the process with a nil pointer then. It gives a push up when the gateway does not answer within the interval, or 10 seconds if that is longer, and closes each answer.
+- **`echoprometheus`** goes on when the push gateway cannot be reached; LabStack's `RunPushGatewayGatherer` ends the process with a nil pointer then. It gives a push up when the gateway does not answer within the interval, or 10 seconds if that is longer, and closes each answer. `PushGatewayURL` includes the job: `http://gateway:9091/metrics/job/myapp`. A client that sends a host or method that is no UTF-8 changes neither the answer nor the count.
 - **`echootel`** names itself in traces and metrics: the scope is `code.jonnify.com/mx-echo/middleware/echootel/v7` and the version that of MX Echo. A dashboard that selects LabStack's scope needs the new name.
 
 **Metrics and panics.** `echoprometheus` counts a request that panics only when `middleware.Recover` runs after it: `e.Use(echoprometheus.NewMiddleware("myapp"), middleware.Recover())`. `echootel` records the panic itself, in either order.

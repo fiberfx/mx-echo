@@ -210,6 +210,8 @@ type delayedStatusWriter struct {
 	http.ResponseWriter
 	committed bool
 	status    int
+	// response is set where a flush past this writer can commit it: Context.Stream.
+	response *Response
 }
 
 func (w *delayedStatusWriter) WriteHeader(statusCode int) {
@@ -222,6 +224,10 @@ func (w *delayedStatusWriter) WriteHeader(statusCode int) {
 	w.ResponseWriter.WriteHeader(statusCode)
 }
 
+func (w *delayedStatusWriter) isCommitted() bool {
+	return w.committed || (w.response != nil && w.response.Committed)
+}
+
 func (w *delayedStatusWriter) commit() {
 	w.committed = true
 	w.status = cmp.Or(w.status, http.StatusOK)
@@ -229,14 +235,14 @@ func (w *delayedStatusWriter) commit() {
 }
 
 func (w *delayedStatusWriter) Write(data []byte) (int, error) {
-	if !w.committed {
+	if !w.isCommitted() {
 		w.commit()
 	}
 	return w.ResponseWriter.Write(data)
 }
 
 func (w *delayedStatusWriter) Flush() {
-	if !w.committed && supportsFlush(w.ResponseWriter) {
+	if !w.isCommitted() && supportsFlush(w.ResponseWriter) {
 		// Flushing sends the headers, so send the delayed status first.
 		w.commit()
 	}

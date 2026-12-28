@@ -817,9 +817,21 @@ func (c *Context) Stream(code int, contentType string, r io.Reader) error {
 	c.writeContentType(contentType)
 
 	writer := delayedStatusWriter{ResponseWriter: c.response, status: code}
+	// A reader may flush the response before its first byte, as server-sent events do. The Response sends its own status
+	// then, so it holds code until something is written, and the writer sees that the header went out without it.
+	if resp, err := UnwrapResponse(c.response); err == nil && !resp.Committed {
+		previousStatus := resp.Status
+		resp.Status = code
+		writer.response = resp
+		defer func() {
+			if !resp.Committed {
+				resp.Status = previousStatus
+			}
+		}()
+	}
 	// Restore the header for the error handler if the stream fails before writing.
 	defer func() {
-		if writer.committed {
+		if writer.isCommitted() {
 			return
 		}
 		if hasContentType {
@@ -832,7 +844,7 @@ func (c *Context) Stream(code int, contentType string, r io.Reader) error {
 	if _, err := io.Copy(&writer, r); err != nil {
 		return err
 	}
-	if !writer.committed {
+	if !writer.isCommitted() {
 		writer.WriteHeader(code)
 	}
 	return nil
