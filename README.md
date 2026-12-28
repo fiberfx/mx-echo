@@ -4,7 +4,7 @@
 [![Go 1.27.4](https://img.shields.io/badge/go-1.27.4-00ADD8)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the v5.4.7 fixes adapted to v7. Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were.
+MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the fixes of v5.4.7 (since v6.0.0) and v5.5.0 (unreleased, in no release up to v7.6.0). Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were.
 
 The minimum Go version is **1.27.4**. The latest release is **v7.6.0**.
 
@@ -22,7 +22,7 @@ Add the imports from the HTTP example below, then run `go mod tidy` in your appl
 
 **In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.6.0`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
 
-Before each release, the offline release trial (`rows/trial-proxy.sh`) serves all three modules on a local Go proxy.
+Before each release, the offline release trial (`rows/trial-proxy.sh`) serves every module on a local Go proxy.
 
 ## Serve a request
 
@@ -51,7 +51,7 @@ func main() {
 
 Run the program with `go run .`. A request to `http://localhost:8080/hello/Ada` returns `Hello, Ada!`. Pre-routing middleware registered with `e.Pre` runs before the router. Once a route matches, Echo calls its middleware and handler. Returned errors go to `HTTPErrorHandler`. Handlers have the signature `func(*echo.Context) error`, and `Context` is a concrete struct.
 
-**Path parameters.** `:name` and `{name}` capture a path segment, and `*` captures the rest of the path. `{name:expr}` captures a non-empty value that matches the regular expression `expr`, which is anchored at both ends and compiled when the route is added: `/users/{id:[0-9]+}` matches `/users/42` and not `/users/ada`. Brace parameters and literal text can share a segment: `/pkg/{name}_{version}_{arch}.deb` matches `/pkg/libfoo_2.0_arm64.deb`, and `/commit/{sha:[a-f0-9]{4,64}}.{ext:diff|patch}` matches `/commit/abcd.patch`. A parameter that literal text follows ends at the first byte of that text, and the last one takes the rest of the segment, so `/{p}.json` matches `/my.json` but not `/my.pkg.json`. At each point of the path the router tries literal text first, then the brace patterns, then `:name` and `{name}`, then `*`, and it moves on to the next of them when a branch fails. Brace patterns at the same point are tried from the left, part by part: longer literal text first, then a parameter with an expression, then more parts, then the order they were added. `c.Param`, `Routes()`, `Reverse`, 405 and automatic `HEAD` treat all of them alike. A brace that does not close or holds no name, an expression that does not compile, two parameters with no literal text between them in one segment, or a wildcard in the segment of a brace parameter makes `AddRoute` return an `*AddRouteError`, and makes `GET` and the other route methods panic.
+**Path parameters.** `:name` and `{name}` capture a path segment, and `*` captures the rest of the path. A parameter that ends a route takes the rest of the path too, unless `RouterConfig.ParamsMatchOneSegment` is set. `{name:expr}` captures a non-empty value that matches the regular expression `expr`, which is anchored at both ends and compiled when the route is added: `/users/{id:[0-9]+}` matches `/users/42` and not `/users/ada`. Brace parameters and literal text can share a segment: `/pkg/{name}_{version}_{arch}.deb` matches `/pkg/libfoo_2.0_arm64.deb`, and `/commit/{sha:[a-f0-9]{4,64}}.{ext:diff|patch}` matches `/commit/abcd.patch`. A parameter that literal text follows ends at the first byte of that text, and the last one takes the rest of the segment, so `/{p}.json` matches `/my.json` but not `/my.pkg.json`. At each point of the path the router tries literal text first, then the brace patterns, then `:name` and `{name}`, then `*`, and it moves on to the next of them when a branch fails. Brace patterns at the same point are tried from the left, part by part: longer literal text first, then a parameter with an expression, then more parts, then the order they were added. `c.Param`, `Routes()`, `Reverse`, 405 and automatic `HEAD` treat all of them alike. A brace that does not close or holds no name, an expression that does not compile, two parameters with no literal text between them in one segment, or a wildcard in the segment of a brace parameter makes `AddRoute` return an `*AddRouteError`, and makes `GET` and the other route methods panic.
 
 ## Compose a handler without the framework root
 
@@ -109,6 +109,7 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7/mcp` (since v7.6.0) | [Offer tools to a model over MCP](#offer-tools-to-a-model): a table of tools, sign-in and scopes, and the checks the protocol asks for, as an `http.Handler` |
 | `code.jonnify.com/mx-echo/v7/middleware` | HTTP middleware, including request logging, recovery, compression and the rate limiter with its store interfaces |
 | `code.jonnify.com/mx-echo/middleware/ratemem/v7` (separate module, since v7.1.0) | Keep a token bucket per identifier in this process using `golang.org/x/time/rate` |
+| `code.jonnify.com/mx-echo/middleware/echojwt/v7`, `echoprometheus/v7`, `echootel/v7` (separate modules, unreleased) | [JWT, Prometheus and OpenTelemetry](#add-jwt-prometheus-or-opentelemetry) as middleware |
 | `code.jonnify.com/mx-echo/v7/echotest` | Request contexts, response recorders and fixtures for handler tests |
 
 The root package imports none of `fibervisor`, `mcp`, `observe/stdhttp`, `service` and `site`, and reads no fv environment. A test holds that rule for every package the root imports.
@@ -269,6 +270,47 @@ func main() {
 
 The package does not stream: no progress messages, change notifications or questions to the person while a tool runs. It does not recover a tool's panic; `middleware.Recover` does. A server that needs those, or the client side of MCP, uses the official Go SDK.
 
+## Add JWT, Prometheus or OpenTelemetry
+
+Three modules (unreleased, in no release up to v7.6.0) bring LabStack's add-ons to the types of MX Echo. LabStack's own take a `*echo.Context` of `github.com/labstack/echo/v5`, which is another type to Go, so they do not compile with MX Echo. The package names and their API are the same: change the import path and nothing else.
+
+| In place of | Import |
+| --- | --- |
+| `github.com/labstack/echo-jwt/v5` | `code.jonnify.com/mx-echo/middleware/echojwt/v7` |
+| `github.com/labstack/echo-prometheus` | `code.jonnify.com/mx-echo/middleware/echoprometheus/v7` |
+| `github.com/labstack/echo-otel/v5` | `code.jonnify.com/mx-echo/middleware/echootel/v7` |
+
+```go
+e.Use(echojwt.JWT(secret))                     // 401 without a valid token; the token is in the context as "user"
+e.Use(echoprometheus.NewMiddleware("myapp"))   // counts and times each request
+e.GET("/metrics", echoprometheus.NewHandler()) // serves what it counted
+e.Use(echootel.NewMiddleware("api.example.com")) // a span and the HTTP metrics of each request
+```
+
+What differs from LabStack's:
+
+- **`echojwt`** refuses an empty `[]byte` as a signing key when the middleware is made, as a secret that is not set gives. Anybody can sign a token with the empty key.
+- **`echoprometheus`** goes on when the push gateway cannot be reached; LabStack's `RunPushGatewayGatherer` ends the process with a nil pointer then. It also closes each answer of the gateway.
+- **`echootel`** names itself in traces and metrics: the scope is `code.jonnify.com/mx-echo/middleware/echootel/v7` and the version that of MX Echo. A dashboard that selects LabStack's scope needs the new name.
+
+**Metrics on a public server.** Each new value of a Prometheus label is a series that stays in memory, and by default three of them come from the client: the path of an unknown route, the `Host` and the method. Set `DoNotUseRequestPathFor404`, and replace the other two:
+
+```go
+e.Use(echoprometheus.NewMiddlewareWithConfig(echoprometheus.MiddlewareConfig{
+	DoNotUseRequestPathFor404: true,
+	LabelFuncs: map[string]echoprometheus.LabelValueFunc{
+		"host": func(*echo.Context, error) string { return "api.example.com" },
+		"method": func(c *echo.Context, _ error) string {
+			switch m := c.Request().Method; m {
+			case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+				return m
+			}
+			return "other"
+		},
+	},
+}))
+```
+
 ## Run under the fv supervisor (opt-in)
 
 `fibervisor` is for a service that fv holds. A service that does not import it carries none of it. The package writes no fv record, and reaches fv over nothing but the call channel a service asks it for: it starts no process, no goroutine and no `init`. Under fv, a service reads its supervision once at start:
@@ -339,7 +381,7 @@ Each `Supervision` method returns a new value and changes nothing it is given.
 
 ## Compatibility
 
-- **Moving from v6.** The v7.0.0 release changed the module suffix from `/v6` to `/v7` and removed `mxdb`. For this source tree, use the full paths in [Packages](#packages). v6 stayed source-compatible from v6.1.0 on. Identifiers that moved into a standalone package remain in the root as aliases, such as `TimeOpts` and `ErrInvalidCertOrKeyType`, and `echo.StartConfig` remains available. In this tree, reflection reports `code.jonnify.com/mx-echo/v7/bind` as the defining package of `TimeOpts`. Each patch release from v6.6.1 to v6.7.1 keeps every exported identifier with the same type, and adds or moves nothing.
+- **Moving from v6.** The v7.0.0 release changed the module suffix from `/v6` to `/v7` and removed `mxdb`. Use the full paths in [Packages](#packages). v6 stayed source-compatible from v6.1.0 on. Identifiers that moved into a standalone package remain in the root as aliases, such as `TimeOpts` and `ErrInvalidCertOrKeyType`, and `echo.StartConfig` remains available. Reflection reports `code.jonnify.com/mx-echo/v7/bind` as the defining package of `TimeOpts`. Each patch release from v6.6.1 to v6.7.1 keeps every exported identifier with the same type, and adds or moves nothing.
 - **New behaviour is opt-in.** `Config.Observer`, `OnStop`, `server.Owner`, `Echo.Freeze` and the `fibervisor` methods change nothing until a service uses them.
 - **Defaults are unchanged.** With none of the v6.8.0 additions used, the request path and every default are those of v6.7.1.
 - **No cost when off.** With no observer set, the request path is the one of v6.1.0, and a routed request allocates nothing more.
@@ -400,9 +442,9 @@ func main() {
 }
 ```
 
-The two requests print `1 Hello Ada` and `2 Hello Sam`. With the published wrapper, both counts were `1`.
+The two requests print `1 Hello Ada` and `2 Hello Sam`. Up to v7.0.3 both counts were `1`.
 
-**Custom routers.** Like the former `echo.WrapMiddleware`, the adapter copies the route pattern from `c.Path()` to `r.Pattern` and the values from `c.PathValues()` to the HTTP request before running middleware. If your router rejects a preliminary match, check fallback routes and automatic `HEAD` handling first. Keep the selected endpoint’s values. If no endpoint matches, remove the rejected path values from the Echo context before returning a 404 or 405 handler. Otherwise, middleware on a parent route can read a discarded value through `r.PathValue("name")`. By default a parameter that ends a route, such as `:name` in `/items/:name`, takes the rest of the path. Set `RouterConfig.ParamsMatchOneSegment` to make it match one segment, as `{name}` does in `net/http`. `/items/a/b` then answers 404 unless another route such as `/items/*` matches, so no capture has to be rejected. With `UseEscapedPathForMatching` an encoded slash (`%2F`) separates segments. With `UnescapePathParamValues` a matched `a%2Fb` is returned as `a/b`.
+**Custom routers.** `echo.WrapMiddleware` copies the route pattern from `c.Path()` to `r.Pattern` and the values from `c.PathValues()` to the HTTP request before running middleware. If your router rejects a preliminary match, check fallback routes and automatic `HEAD` handling first. Keep the selected endpoint’s values. If no endpoint matches, remove the rejected path values from the Echo context before returning a 404 or 405 handler. Otherwise, middleware on a parent route can read a discarded value through `r.PathValue("name")`. By default a parameter that ends a route, such as `:name` in `/items/:name`, takes the rest of the path. Set `RouterConfig.ParamsMatchOneSegment` to make it match one segment, as `{name}` does in `net/http`. `/items/a/b` then answers 404 unless another route such as `/items/*` matches, so no capture has to be rejected. With `UseEscapedPathForMatching` an encoded slash (`%2F`) separates segments. With `UnescapePathParamValues` a matched `a%2Fb` is returned as `a/b`.
 
 ### Use route metadata
 
@@ -458,7 +500,7 @@ e.Use(middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 
 ## Open the workspace
 
-Open the directory containing [go.mod](go.mod) in GoLand or another Go editor. The commands below cover the root module. Go stops at nested module boundaries. Repeat the commands in `middleware/ratemem/` and `ownerstore/` to check each store.
+Open the directory containing [go.mod](go.mod) in GoLand or another Go editor. The commands below cover the root module. Go stops at nested module boundaries. Repeat the commands in `ownerstore/` and in each folder of `middleware/` that has a `go.mod`.
 
 ```sh
 go version
@@ -468,7 +510,7 @@ go vet ./...
 go test -race ./...
 ```
 
-The `go` directive sets the minimum supported toolchain. To check all three modules from the repository root, use `GOTOOLCHAIN=go1.27.4 make check`. `make init` downloads the module dependencies and installs the pinned linter. Put the Go binary installation directory on your `PATH` before running `make check`.
+The `go` directive sets the minimum supported toolchain. To check every module from the repository root, use `GOTOOLCHAIN=go1.27.4 make check`. `make init` downloads the module dependencies and installs the pinned linter. Put the Go binary installation directory on your `PATH` before running `make check`.
 
 | Target | What it runs |
 | --- | --- |
@@ -498,6 +540,7 @@ If a workspace already exists, use `go work use ./mx-echo ./myapp` instead. Add 
 | --- | --- |
 | In-memory rate limiting | `go work use ./mx-echo/middleware/ratemem` |
 | SQLite storage | `go work use ./mx-echo/ownerstore` |
+| JWT, Prometheus or OpenTelemetry | `go work use ./mx-echo/middleware/echojwt` (or `echoprometheus`, `echootel`) |
 
 Test your application from the same directory.
 

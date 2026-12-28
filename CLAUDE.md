@@ -27,6 +27,7 @@ Open the module root in GoLand or use the Go tools from that directory. The modu
 | Route metadata without the server | `route/` |
 | `net/http` middleware and handlers around Echo (`WrapMiddleware`, `WrapHandler`) | `echo.go` |
 | In-memory rate limiter store and the owner store (nested modules: run the Go commands in their folders, or `make check` from the root) | `middleware/ratemem/`, `ownerstore/` |
+| JWT, Prometheus and OpenTelemetry on the types of MX Echo, derived from LabStack's add-ons (nested modules) | `middleware/echojwt/`, `middleware/echoprometheus/`, `middleware/echootel/` |
 | ECD packages | `ecd/`, with `ecd/README.md` |
 
 Handlers have the signature `func(*echo.Context) error`. Middleware wraps an `echo.HandlerFunc`. Preserve the order of pre-routing, group and route middleware when changing the request path. Keep package imports under the v7 module path and retain upstream attribution in inherited files.

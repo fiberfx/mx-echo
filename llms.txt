@@ -11,14 +11,18 @@ Key facts for LLMs:
 
 ## Workspace
 
-Open the directory containing `go.mod` and run `go list ./...` or `go test ./...`. The core, `middleware` and `echotest` packages share the same v7 module. Run the commands separately in `middleware/ratemem/` and `ownerstore/` to cover all three modules. Use `go doc` in the checkout for the current public API. See [the README](README.md) for installation and migration.
+Open the directory containing `go.mod` and run `go list ./...` or `go test ./...`. The core, `middleware` and `echotest` packages share the same v7 module. Run the commands separately in `ownerstore/` and in each folder of `middleware/` that has a `go.mod`, to cover every module. Use `go doc` in the checkout for the current public API. See [the README](README.md) for installation and migration.
 
 ## Changes in v7.1.0
 
 - [HTTP middleware](README.md#adapt-http-middleware) uses `echo.WrapMiddleware(m)`. From v7.1.0 it constructs the handler once and shares it across requests (v7.0.3 and earlier built it per request). Call `next` synchronously with the request context preserved. Keep `echo.WrapHandler(h)` for an `http.Handler` endpoint.
-- **Custom routers.** Like the former `echo.WrapMiddleware`, the adapter copies Echo’s route pattern and path values to the HTTP request. Keep the selected endpoint’s values. Discard rejected path values only if no endpoint matches after checking fallback routes and automatic `HEAD` handling. Do this before returning a 404 or 405 handler. Otherwise parent middleware can see them. Set `RouterConfig.ParamsMatchOneSegment` to make a parameter that ends a route match one segment, as `net/http`'s `{name}` does, so no capture holding `/` has to be rejected. By default it takes the rest of the path. An encoded slash separates segments with `UseEscapedPathForMatching`, and `UnescapePathParamValues` returns a matched `a%2Fb` as `a/b`.
+- **Custom routers.** `echo.WrapMiddleware` copies Echo’s route pattern and path values to the HTTP request. Keep the selected endpoint’s values. Discard rejected path values only if no endpoint matches after checking fallback routes and automatic `HEAD` handling. Do this before returning a 404 or 405 handler. Otherwise parent middleware can see them. Set `RouterConfig.ParamsMatchOneSegment` to make a parameter that ends a route match one segment, as `net/http`'s `{name}` does, so no capture holding `/` has to be rejected. By default it takes the rest of the path. An encoded slash separates segments with `UseEscapedPathForMatching`, and `UnescapePathParamValues` returns a matched `a%2Fb` as `a/b`.
 - [Route metadata](README.md#use-route-metadata) is available separately from `code.jonnify.com/mx-echo/v7/route`. The alias `echo.RouteInfo` refers to `route.Info`, so reflection reports the name `Info`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` keep their names. All four types are defined in `route`.
 - [Rate limiting](README.md#choose-a-rate-limiter-store) requires a store. Keep custom stores in `middleware.RateLimiter(store)`. For the memory store, import `code.jonnify.com/mx-echo/middleware/ratemem/v7`. v7.0.3 and earlier use `middleware.NewRateLimiterMemoryStore`; from v7.1.0 use `ratemem.New` or `ratemem.NewWithConfig`. On a public server also set `ratemem.Config.MaxVisitors` and `IdentifierExtractor: middleware.IdentifyByNetwork` (both since v7.6.0).
+
+## Unreleased: JWT, Prometheus and OpenTelemetry
+
+[Add JWT, Prometheus or OpenTelemetry](README.md#add-jwt-prometheus-or-opentelemetry): import `code.jonnify.com/mx-echo/middleware/echojwt/v7`, `.../echoprometheus/v7` or `.../echootel/v7` in place of `github.com/labstack/echo-jwt/v5`, `echo-prometheus` or `echo-otel/v5`. The API is the same; LabStack's modules do not compile with MX Echo. They are in no release up to v7.6.0.
 
 ## Added in v7.6.0: package `mcp`
 

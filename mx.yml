@@ -26,7 +26,7 @@
 # no step of its workflow, or names a folder that holds no go.mod. A module folder is a folder that holds a go.mod, found
 # by find, relative to the root (`.` is the root); a path with a component .git, vendor, testdata, or one that starts with
 # _ or ".", is not one (Go's ./... skips it; a go.mod there is a fixture). The root jobs are unsuffixed. The nested
-# modules ownerstore and middleware/ratemem each have suffixed jobs. A job has no working directory, so a nested
+# modules ownerstore, middleware/ratemem, echojwt, echoprometheus and echootel each have suffixed jobs. A job has no working directory, so a nested
 # module's jobs name the folder with `go -C`. The lint job changes directory itself because golangci-lint has no -C.
 # For F (the suffix is F with / written as -):
 #   lint-F:  argv: [sh, -c, "cd F && exec golangci-lint run ./..."]    step {id: lint-F, job: lint-F} of workflow check
@@ -229,6 +229,81 @@ jobs:
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
+  mod-middleware-echojwt:
+    argv: [go, -C, middleware/echojwt, test, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  lint-middleware-echojwt:
+    argv: [sh, -c, "cd middleware/echojwt && exec golangci-lint run ./..."]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  vet-middleware-echojwt:
+    argv: [go, -C, middleware/echojwt, vet, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  race-middleware-echojwt:
+    argv: [go, -C, middleware/echojwt, test, -race, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  tidy-middleware-echojwt:
+    argv: [go, -C, middleware/echojwt, mod, tidy, -diff]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-middleware-echoprometheus:
+    argv: [go, -C, middleware/echoprometheus, test, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  lint-middleware-echoprometheus:
+    argv: [sh, -c, "cd middleware/echoprometheus && exec golangci-lint run ./..."]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  vet-middleware-echoprometheus:
+    argv: [go, -C, middleware/echoprometheus, vet, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  race-middleware-echoprometheus:
+    argv: [go, -C, middleware/echoprometheus, test, -race, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  tidy-middleware-echoprometheus:
+    argv: [go, -C, middleware/echoprometheus, mod, tidy, -diff]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  mod-middleware-echootel:
+    argv: [go, -C, middleware/echootel, test, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  lint-middleware-echootel:
+    argv: [sh, -c, "cd middleware/echootel && exec golangci-lint run ./..."]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  vet-middleware-echootel:
+    argv: [go, -C, middleware/echootel, vet, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  race-middleware-echootel:
+    argv: [go, -C, middleware/echootel, test, -race, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  tidy-middleware-echootel:
+    argv: [go, -C, middleware/echootel, mod, tidy, -diff]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   # The root's opt-ins, selected by test name. optin-off checks the default path with none of them in use: the import
   # rule, the allocation guards with no observer, and the error handlers unchanged.
   optin-off:
@@ -273,6 +348,18 @@ workflows:
       - {id: vet-middleware-ratemem, job: vet-middleware-ratemem, needs: [lint-middleware-ratemem]}
       - {id: race-middleware-ratemem, job: race-middleware-ratemem, needs: [vet-middleware-ratemem]}
       - {id: tidy-middleware-ratemem, job: tidy-middleware-ratemem}
+      - {id: lint-middleware-echojwt, job: lint-middleware-echojwt}
+      - {id: vet-middleware-echojwt, job: vet-middleware-echojwt, needs: [lint-middleware-echojwt]}
+      - {id: race-middleware-echojwt, job: race-middleware-echojwt, needs: [vet-middleware-echojwt]}
+      - {id: tidy-middleware-echojwt, job: tidy-middleware-echojwt}
+      - {id: lint-middleware-echoprometheus, job: lint-middleware-echoprometheus}
+      - {id: vet-middleware-echoprometheus, job: vet-middleware-echoprometheus, needs: [lint-middleware-echoprometheus]}
+      - {id: race-middleware-echoprometheus, job: race-middleware-echoprometheus, needs: [vet-middleware-echoprometheus]}
+      - {id: tidy-middleware-echoprometheus, job: tidy-middleware-echoprometheus}
+      - {id: lint-middleware-echootel, job: lint-middleware-echootel}
+      - {id: vet-middleware-echootel, job: vet-middleware-echootel, needs: [lint-middleware-echootel]}
+      - {id: race-middleware-echootel, job: race-middleware-echootel, needs: [vet-middleware-echootel]}
+      - {id: tidy-middleware-echootel, job: tidy-middleware-echootel}
   modules:
     steps:
       - {id: root, job: mod-root}
@@ -292,6 +379,9 @@ workflows:
       - {id: mcp, job: mod-mcp}
       - {id: ownerstore, job: mod-ownerstore}
       - {id: middleware-ratemem, job: mod-middleware-ratemem}
+      - {id: middleware-echojwt, job: mod-middleware-echojwt}
+      - {id: middleware-echoprometheus, job: mod-middleware-echoprometheus}
+      - {id: middleware-echootel, job: mod-middleware-echootel}
   optin:
     steps:
       - {id: off, job: optin-off}

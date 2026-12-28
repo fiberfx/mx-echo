@@ -1,5 +1,37 @@
 # MX Echo roadmap
 
+## Next
+
+The fixes of LabStack Echo v5.5.0, and JWT, Prometheus and OpenTelemetry as modules on the types of MX Echo. After them the [ECD packages](ecd/README.md) that are planned, authentication and tenants first.
+
+## v7.6.0
+
+[mcp](mcp/) offers a server's tools to a model over MCP, with sign-in and scopes. The memory rate limiter can hold a limited number of clients and count an IPv6 network as one.
+
+## v7.5.0
+
+[site](site/) serves a built page with one set of rules for caching, tags, compressed files and private names.
+
+## v7.4.0
+
+A request's line says when it began, how long it took and whose flow it is, and goes to fv's call channel where there is one.
+
+## v7.3.0
+
+[service](service/) runs a small service with one call: start, drained stop, exit status, the loopback rules and JSON in and out.
+
+## v7.2.0
+
+The router takes brace parameters, with a regular expression or without, alone or sharing a segment with literal text. v7.2.1 lets a wildcard whose method fails fall back to an ancestor's route.
+
+## v7.1.0
+
+The memory store of the rate limiter is the module [middleware/ratemem](middleware/ratemem/). `echo.WrapMiddleware` builds its chain once, package [route](route/) holds the route metadata, and `ecd/redact` joins the ECD packages.
+
+## v7.0.3
+
+The module path is `code.jonnify.com/mx-echo/v7`, `ownerstore` is a module of its own, and the first ECD packages, `ecd/problem` and its Echo adapter, are in the root module.
+
 ## v7.0.2
 
 The rows hold reqid's detached draw with a planted old draw, and the Ecd store contract's name with a planted line; the documentation names the Ecd store contract. No package changes.
@@ -10,7 +42,7 @@ The vendored conformance vectors of the Ecd store contract follow jonnify 6c9a32
 
 ## v7.0.0
 
-The module path is `code.jonnify.com/mx-echo/v7`: an importer replaces `/v6/` with `/v7/` in its import paths.
+The module path is `github.com/fiberfx/mx-echo/v7`: an importer replaces `/v6/` with `/v7/` in its import paths.
 
 [ownerstore](ownerstore/) keeps a service's state in one SQLite file under Ecd ID keys, with the four outcomes of a write, a changefeed and durability classes D1 and D2. Package `mxdb`, the Go client of the mxdb sidecar, is removed from the module.
 
@@ -81,8 +113,6 @@ The [v6.0.0 release](https://github.com/fiberfx/mx-echo/releases/tag/v6.0.0) con
 ## Under consideration
 
 - Explore startup through an MX `mx.yml` job and integration with the ecd runtime.
-- Evaluate opt-in automatic `HEAD` handling for `GET` routes.
-- Expose retry and quota information from the rate limiter.
 - Review `Forwarded` handling and proxy authorization header behavior.
 
 Changes to routing, middleware or application lifecycle need a consumer test before they become part of the v7 contract.
