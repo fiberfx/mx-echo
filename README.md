@@ -4,7 +4,7 @@
 [![Go 1.27.4](https://img.shields.io/badge/go-1.27.4-00ADD8)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the fixes of v5.4.7 (since v6.0.0) and v5.5.0 (unreleased, in no release up to v7.6.0). Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were.
+MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the fixes of v5.4.7 (since v6.0.0) and v5.5.0 (unreleased, in no release up to v7.6.0). Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were, but for the changes that the [changelog](CHANGELOG.md) names.
 
 The minimum Go version is **1.27.4**. The latest release is **v7.6.0**.
 
@@ -272,7 +272,7 @@ The package does not stream: no progress messages, change notifications or quest
 
 ## Add JWT, Prometheus or OpenTelemetry
 
-Three modules (unreleased, in no release up to v7.6.0) bring LabStack's add-ons to the types of MX Echo. LabStack's own take a `*echo.Context` of `github.com/labstack/echo/v5`, which is another type to Go, so they do not compile with MX Echo. The package names and their API are the same: change the import path and nothing else.
+Three modules (unreleased, in no release up to v7.6.0) bring LabStack's add-ons to the types of MX Echo. LabStack's own take a `*echo.Context` of `github.com/labstack/echo/v5`, which is another type to Go, so they do not compile with MX Echo. The package names and their API are the same: change the import path and nothing else in the code.
 
 | In place of | Import |
 | --- | --- |
