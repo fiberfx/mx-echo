@@ -20,6 +20,10 @@ Open the directory containing `go.mod` and run `go list ./...` or `go test ./...
 - [Route metadata](README.md#use-route-metadata) is available separately from `code.jonnify.com/mx-echo/v7/route`. The alias `echo.RouteInfo` refers to `route.Info`, so reflection reports the name `Info`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` keep their names. All four types are defined in `route`.
 - [Rate limiting](README.md#choose-a-rate-limiter-store) requires a store. Keep custom stores in `middleware.RateLimiter(store)`. For the memory store, import `code.jonnify.com/mx-echo/middleware/ratemem/v7`. v7.0.3 and earlier use `middleware.NewRateLimiterMemoryStore`; from v7.1.0 use `ratemem.New` or `ratemem.NewWithConfig`. On a public server also set `ratemem.Config.MaxVisitors` and `IdentifierExtractor: middleware.IdentifyByNetwork` (both unreleased, in no release up to v7.5.0).
 
+## Unreleased: package `mcp`
+
+[Offer tools to a model](README.md#offer-tools-to-a-model): `mcp.New(mcp.Config{Name: "weather", Version: "1.0.0", Tools: tools})` returns the `http.Handler` of an MCP endpoint, with sign-in, scopes and the checks the protocol asks for. It is in no release up to v7.5.0. Return `mcp.Errorf` for an error the model should read.
+
 ## Added in v7.5.0: package `site`
 
 [Serve a built page](README.md#serve-a-built-page): `mux.Handle("/", site.Dir("dist", site.Options{Routes: true}))` serves the tree of `mx build --bundle` with cache rules, content tags and compressed files. Use it in place of `http.FileServer` and hand-written fallbacks to `index.html`.

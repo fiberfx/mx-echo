@@ -106,11 +106,12 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7/fibervisor` | Read the attempt the fv supervisor gave the process, state the build, and write observations as JSON lines |
 | `code.jonnify.com/mx-echo/v7/service` (since v7.3.0) | [Run a small service with one call](#run-a-small-service-with-one-call): start, stop, exit status, the loopback rules, and reading and answering JSON |
 | `code.jonnify.com/mx-echo/v7/site` (since v7.5.0) | [Serve a built page](#serve-a-built-page): cache rules, content tags, compressed files, private names and a page policy over any `http.Handler` |
+| `code.jonnify.com/mx-echo/v7/mcp` (unreleased) | [Offer tools to a model over MCP](#offer-tools-to-a-model): a table of tools, sign-in and scopes, and the checks the protocol asks for, as an `http.Handler` |
 | `code.jonnify.com/mx-echo/v7/middleware` | HTTP middleware, including request logging, recovery, compression and the rate limiter with its store interfaces |
 | `code.jonnify.com/mx-echo/middleware/ratemem/v7` (separate module, since v7.1.0) | Keep a token bucket per identifier in this process using `golang.org/x/time/rate` |
 | `code.jonnify.com/mx-echo/v7/echotest` | Request contexts, response recorders and fixtures for handler tests |
 
-The root package imports none of `fibervisor`, `observe/stdhttp`, `service` and `site`, and reads no fv environment. A test holds that rule for every package the root imports.
+The root package imports none of `fibervisor`, `mcp`, `observe/stdhttp`, `service` and `site`, and reads no fv environment. A test holds that rule for every package the root imports.
 
 The root module also holds `ecd/problem`, `ecd/problem/echoadapter` and `ecd/redact`, documented in [ecd/README.md](ecd/README.md).
 
@@ -205,6 +206,68 @@ e.GET("/assets/*", func(c *echo.Context) error {
 ```
 
 The package does not compress, bundle or watch files, and does not proxy to `mx dev`. `middleware.Static` stays as it is, for a server that needs its folder listing or its place in an Echo chain.
+
+## Offer tools to a model
+
+Package `mcp` (unreleased, in no release up to v7.5.0) serves an MCP endpoint, through which a client such as Claude finds a server's tools and calls them. It needs the standard library only, and is an `http.Handler`.
+
+```go
+package main
+
+import (
+	"context"
+	"log"
+
+	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/mcp"
+)
+
+type city struct {
+	Name string `json:"name"`
+}
+
+type forecast struct {
+	Celsius int `json:"celsius"`
+}
+
+func lookUp(ctx context.Context, in city) (forecast, error) {
+	if in.Name != "Oslo" {
+		return forecast{}, mcp.Errorf("there is no station in %s; try Oslo", in.Name)
+	}
+	return forecast{Celsius: -4}, nil
+}
+
+func main() {
+	endpoint, err := mcp.New(mcp.Config{
+		Name: "weather", Version: "1.0.0",
+		Hosts: []string{"weather.example.com"}, // behind a proxy on this machine
+		Tools: []mcp.Tool{{
+			Name:        "forecast",
+			Description: "The temperature tomorrow in a city, in degrees Celsius.",
+			Input:       mcp.Object(map[string]any{"name": map[string]any{"type": "string"}}, "name"),
+			Hints:       &mcp.Hints{ReadOnly: true, Closed: true},
+			Run:         mcp.Func(lookUp),
+		}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	e := echo.New()
+	e.Any("/mcp", echo.WrapHandler(endpoint))
+	log.Fatal(e.Start("127.0.0.1:8080"))
+}
+```
+
+- **Revisions.** The endpoint serves 2026-07-28, which has no handshake and no sessions, and 2025-11-25 and 2025-06-18, which begin with `initialize`. `Versions` narrows them or adds 2025-03-26. Every answer is one JSON object.
+- **Tools.** The first level of the arguments is checked against the schema before the tool runs: what is required, unknown names, types and enums. The tool gets the arguments as they were checked. A string answers as text, any other value as JSON, and `mcp.Result` holds pictures and several items.
+- **Errors.** The model reads an error made by `mcp.Errorf` and can try again. Of any other error it learns only that something failed; `Observe` or the log gets the text.
+- **Sign-in.** `Auth.Check` finds the caller by the token (`mcp.BearerToken`) and says which scopes it holds. A caller without a token gets 401, and one without a tool's scope 403, both with the `WWW-Authenticate` header from which a client starts the sign-in. The server that issues the tokens and the document at `Auth.Metadata` (RFC 9728) are yours.
+- **Pages and local servers.** A request from a page of another origin is 403 unless `Origins` lists it. A request that arrives on a loopback address must name this machine, a host of `Origins` or one of `Hosts`, so a page with a rebound DNS name does not reach a server on localhost. Behind a proxy on the same machine, put the public name in `Hosts`.
+- **A page that calls from another origin** also needs CORS: put `middleware.CORSWithConfig` in front with the same origins, the request headers `Authorization`, `Content-Type`, `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`, and `WWW-Authenticate` exposed.
+- **Clients that leave out metadata.** Revision 2026-07-28 wants its version, method and name in headers too, and a request without them is 400. `AllowMissingMetadata` accepts it, and `Observation.Missing` says what was missing. A header that disagrees with the body is always refused.
+- **Resources, prompts and extensions.** `Modern` adds methods of your own for clients of 2026-07-28, such as `resources/list`.
+
+The package does not stream: no progress messages, change notifications or questions to the person while a tool runs. It does not recover a tool's panic; `middleware.Recover` does. A server that needs those, or the client side of MCP, uses the official Go SDK.
 
 ## Run under the fv supervisor (opt-in)
 

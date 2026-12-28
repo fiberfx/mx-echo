@@ -386,6 +386,33 @@ site.ContentType(name string) string                        // by extension, the
 site.Policy(html []byte, directives ...string) string       // a Content-Security-Policy with the page's inline scripts by hash; a directive given replaces its own
 ```
 
+## mcp package (unreleased, in no release up to v7.5.0)
+
+An MCP endpoint over any `http.Handler`. See [the example](README.md#offer-tools-to-a-model).
+
+```go
+import "code.jonnify.com/mx-echo/v7/mcp"
+
+mcp.New(c mcp.Config) (*mcp.Endpoint, error)                 // an http.Handler; the error says what is wrong with c
+mcp.Config{Name, Title, Version, Instructions, Tools, Origins, Hosts, Auth, Versions, AllowMissingMetadata, Cache, Modern, MaxBody, Observe}
+mcp.Tool{Name, Title, Description, Input, Output, Scopes, Hints, Run}
+mcp.Hints{ReadOnly, Additive, Idempotent, Closed}            // promises to the client; what is not promised it must expect
+mcp.Object(properties map[string]any, required ...string) map[string]any // a schema that takes no other names
+mcp.Func(func(ctx, in In) (Out, error))                      // a Tool.Run that takes the arguments as a struct
+mcp.Errorf(format string, args ...any) error                 // the model reads it; any other error reads "internal error"
+mcp.Result{Content, Structured}, mcp.Text(s), mcp.Image(data, mimeType) // for more than one text or value
+
+mcp.Auth{Check, Metadata, Scopes, MissingScopeToModel}       // Check func(*http.Request) (context.Context, mcp.Grant, error)
+mcp.BearerToken(r *http.Request) string                      // "" when there is none
+mcp.Scopes(held ...string) mcp.Grant                         // exactly these; write a Grant of your own when one scope includes another
+mcp.Denied{Status, Code, Reason}                             // the refusal Check returns; Status 0 is 401
+
+mcp.Modern{Instructions, Capabilities, Methods}              // resources, prompts or an extension, for clients of 2026-07-28
+mcp.Method{Name, Scopes, Cache, Run}
+mcp.Cache{For, Public}
+mcp.Observation{Method, Tool, Version, Status, Code, Failed, Reason, Err, Missing, Took}
+```
+
 ## Virtual host
 
 ```go

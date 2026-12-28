@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `code.jonnify.com/mx-echo/v7`: Added: package `mcp`, which serves an MCP endpoint over any `http.Handler` ([example](README.md#offer-tools-to-a-model)). `New` takes a table of tools with their schemas and scopes and serves revision 2026-07-28 and the earlier 2025-11-25 and 2025-06-18. It checks the origin, the host, the headers the protocol asks for and the arguments, answers 401 and 403 with the challenge from which a client signs in, and shows the model only the errors written for it with `Errorf`. It is opt-in: the root package does not import it, and it needs the standard library only.
 - `code.jonnify.com/mx-echo/middleware/ratemem/v7`: Added: `Config.MaxVisitors`, how many visitors the store remembers at most ([when to set it](README.md#choose-a-rate-limiter-store)). A client that keeps changing its identifier could fill the memory: a million hold about 200 MB until they have been idle for `ExpiresIn`. When the store is full, the visitor seen longest ago is forgotten. Without it there is no limit, as before.
 - `code.jonnify.com/mx-echo/v7`: Added: `middleware.IdentifyByNetwork`, an `IdentifierExtractor` for the rate limiter that names an IPv6 client by its /64 and an IPv4 client by its address. The default names each address, and one IPv6 host has 2^64 of them.
 
