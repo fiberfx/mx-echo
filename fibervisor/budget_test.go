@@ -8,12 +8,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"code.jonnify.com/mx-echo/v7/observe"
 	"code.jonnify.com/mx-echo/v7/observe/stdhttp"
@@ -161,4 +164,45 @@ func TestBufferAroundTheCallChannel(t *testing.T) {
 	if n := bytes.Count(got.Bytes(), []byte("\n")); n != count {
 		t.Errorf("%d lines arrived, want %d", n, count)
 	}
+}
+
+// One request's dropped line must not hold up the others while nobody reads standard error.
+func TestDroppedCallMessageHoldsNoLock(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = w
+	defer func() { os.Stderr = stderr }()
+	var got bytes.Buffer
+	sink := Lines(&callWriter{w: &got, limit: 512})
+	stop := make(chan struct{})
+	var drops sync.WaitGroup
+	drops.Go(func() { // fills the pipe, then blocks in it
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				sink.Observe(observe.Observation{ID: reqid.New(4, 1), Method: strings.Repeat("X", 600)})
+			}
+		}
+	})
+	time.Sleep(200 * time.Millisecond)
+	done := make(chan struct{})
+	go func() {
+		sink.Observe(observe.Observation{ID: reqid.New(4, 2), Method: "GET"})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("the line waited behind standard error")
+	}
+	close(stop)
+	go func() { _, _ = io.Copy(io.Discard, r) }()
+	drops.Wait()
+	<-done
+	w.Close()
 }

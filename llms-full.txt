@@ -386,6 +386,31 @@ site.ContentType(name string) string                        // by extension, the
 site.Policy(html []byte, directives ...string) string       // a Content-Security-Policy with the page's inline scripts by hash; a directive given replaces its own
 ```
 
+## JWT, Prometheus and OpenTelemetry (since v7.7.1)
+
+Three modules with the package names and the API of LabStack's add-ons, which do not compile with MX Echo. See [what differs](README.md#add-jwt-prometheus-or-opentelemetry).
+
+```go
+import "code.jonnify.com/mx-echo/middleware/echojwt/v7"
+
+echojwt.JWT(signingKey any) echo.MiddlewareFunc              // 401 without a valid token; panics at the start on an empty key
+echojwt.WithConfig(c echojwt.Config) echo.MiddlewareFunc     // Config.ToMiddleware returns the error instead
+echojwt.Config{Skipper, BeforeFunc, SuccessHandler, ErrorHandler, ContinueOnIgnoredError, ContextKey, SigningKey, SigningKeys, SigningMethod, KeyFunc, TokenLookup, TokenLookupFuncs, ParseTokenFunc, NewClaimsFunc}
+token, err := echo.ContextGet[*jwt.Token](c, "user")         // in a handler behind it
+
+import "code.jonnify.com/mx-echo/middleware/echoprometheus/v7"
+
+echoprometheus.NewMiddleware(subsystem string) echo.MiddlewareFunc // put middleware.Recover after it, or panics are not counted
+echoprometheus.NewMiddlewareWithConfig(c echoprometheus.MiddlewareConfig) echo.MiddlewareFunc // on a public server set DoNotUseRequestPathFor404 and LabelFuncs
+echoprometheus.NewHandler() echo.HandlerFunc                 // the /metrics endpoint
+echoprometheus.RunPushGatewayGatherer(ctx context.Context, c echoprometheus.PushGatewayConfig) error
+
+import "code.jonnify.com/mx-echo/middleware/echootel/v7"
+
+echootel.NewMiddleware(serverName string) echo.MiddlewareFunc // a server span and the HTTP metrics of each request
+echootel.NewMiddlewareWithConfig(c echootel.Config) echo.MiddlewareFunc
+```
+
 ## mcp package (since v7.6.0)
 
 An MCP endpoint over any `http.Handler`. See [the example](README.md#offer-tools-to-a-model).

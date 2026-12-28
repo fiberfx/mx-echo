@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -85,4 +86,37 @@ func TestPushGatewayThatHoldsTheBodyDoesNotStopThePushes(t *testing.T) {
 		PushGatewayURL: gateway.URL, PushInterval: time.Millisecond, Gatherer: prometheus.NewRegistry(),
 	})
 	assert.GreaterOrEqual(t, pushes.Load(), int32(3))
+}
+
+// A gateway that takes the connection and never answers is given up, reported, and asked again.
+func TestPushGatewayThatNeverAnswersIsGivenUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		var failures []error
+		start := time.Now()
+		err := RunPushGatewayGatherer(ctx, PushGatewayConfig{
+			PushGatewayURL: "http://gateway.invalid", PushInterval: time.Second, Gatherer: prometheus.NewRegistry(),
+			ClientTransport: roundTrip(func(r *http.Request) (*http.Response, error) {
+				select {
+				case <-r.Context().Done():
+					return nil, r.Context().Err()
+				case <-time.After(time.Hour):
+					return nil, errors.New("no timeout")
+				}
+			}),
+			ErrorHandler: func(err error) error {
+				if failures = append(failures, err); len(failures) == 2 {
+					cancel()
+				}
+				return nil
+			},
+		})
+		assert.ErrorIs(t, err, context.Canceled)
+		assert.Less(t, time.Since(start), time.Minute)
+		assert.GreaterOrEqual(t, len(failures), 2)
+		for _, failure := range failures[:2] { // one more may follow the cancel
+			assert.ErrorIs(t, failure, context.DeadlineExceeded)
+		}
+	})
 }

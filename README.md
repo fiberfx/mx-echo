@@ -6,7 +6,7 @@
 
 MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the fixes of v5.4.7 (since v6.0.0) and v5.5.0 (since v7.7.0). Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were, but for the changes that the [changelog](CHANGELOG.md) names.
 
-The minimum Go version is **1.27.4**. The latest release is **v7.7.0**.
+The minimum Go version is **1.27.4**. Build with 1.27.5 or later: it fixes security faults of the standard library that a server reaches. The latest release is **v7.7.0**.
 
 ## Install
 
@@ -289,9 +289,11 @@ api := e.Group("/api", echojwt.JWT(secret))      // 401 without a valid token; t
 
 What differs from LabStack's:
 
-- **`echojwt`** refuses an empty `[]byte` as a signing key, as a secret that is not set gives, also inside a `jwt.VerificationKeySet`, and a key of zero bytes only, which HMAC takes for the same: when the middleware is made, or, for a key from `KeyFunc`, when a token comes. Anybody can sign a token with the empty key. It also refuses a `TokenLookup` that names no known source, such as `cookies:token`, and `ErrorHandler` never gets a nil error.
-- **`echoprometheus`** goes on when the push gateway cannot be reached; LabStack's `RunPushGatewayGatherer` ends the process with a nil pointer then. It also closes each answer of the gateway.
+- **`echojwt`** refuses an empty `[]byte` as a signing key, as a secret that is not set gives, also inside a `jwt.VerificationKeySet`, and a key of zero bytes only, which HMAC pads to the same: when the middleware is made, or, for a key from `KeyFunc`, when a token comes. Anybody can sign a token with the empty key. It also refuses a `TokenLookup` that names no known source, such as `cookies:token`, and `ErrorHandler` never gets a nil error.
+- **`echoprometheus`** goes on when the push gateway cannot be reached; LabStack's `RunPushGatewayGatherer` ends the process with a nil pointer then. It gives a push up when the gateway does not answer within the interval, or 10 seconds if that is longer, and closes each answer.
 - **`echootel`** names itself in traces and metrics: the scope is `code.jonnify.com/mx-echo/middleware/echootel/v7` and the version that of MX Echo. A dashboard that selects LabStack's scope needs the new name.
+
+**Metrics and panics.** `echoprometheus` counts a request that panics only when `middleware.Recover` runs after it: `e.Use(echoprometheus.NewMiddleware("myapp"), middleware.Recover())`. `echootel` records the panic itself, in either order.
 
 **Metrics on a public server.** Each new value of a Prometheus label is a series that stays in memory, and by default three of them come from the client: the path of an unknown route, the `Host` and the method. Set `DoNotUseRequestPathFor404`, and replace the other two:
 

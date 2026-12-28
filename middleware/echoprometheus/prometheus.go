@@ -27,6 +27,8 @@ import (
 
 const (
 	defaultSubsystem = "echo"
+
+	minPushTimeout = 10 * time.Second
 )
 
 const (
@@ -98,7 +100,8 @@ type PushGatewayConfig struct {
 	// PushGatewayURL is push gateway URL in format http://domain:port
 	PushGatewayURL string
 
-	// PushInterval in ticker interval for pushing gathered metrics to the Gateway
+	// PushInterval in ticker interval for pushing gathered metrics to the Gateway. A push that the gateway has not answered
+	// after PushInterval, or after 10 seconds if that is longer, is given up and reported to ErrorHandler.
 	// Defaults to: 1 minute
 	PushInterval time.Duration
 
@@ -400,6 +403,7 @@ func RunPushGatewayGatherer(ctx context.Context, config PushGatewayConfig) error
 
 	client := &http.Client{
 		Transport: config.ClientTransport,
+		Timeout:   max(config.PushInterval, minPushTimeout), // else a gateway that never answers stops the pushes for good
 	}
 	out := &bytes.Buffer{}
 

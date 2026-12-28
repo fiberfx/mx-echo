@@ -194,16 +194,23 @@ type lines struct {
 	tail []byte // LinesOf's keys and the closing brace that replace the line's own brace; nil for Lines
 }
 
-// Observe writes o as one line.
+// Observe writes o as one line. The message about a line that cannot fit is written without the lock, so that a blocked
+// standard error does not hold up the other requests.
 func (l *lines) Observe(o observe.Observation) {
+	if limit, ok := l.write(o); !ok {
+		fmt.Fprintf(os.Stderr, "fibervisor: dropped call %s, required fields exceed %d bytes including LF\n", o.ID, limit)
+	}
+}
+
+// write writes o under the lock. It gives the channel's limit and false when o does not fit in it.
+func (l *lines) write(o observe.Observation) (int, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	tail := l.tail
 	if c, ok := l.w.(*callWriter); ok {
 		l.buf, ok = o.AppendBoundedJSON(l.buf[:0], c.limit-1)
 		if !ok {
-			fmt.Fprintf(os.Stderr, "fibervisor: dropped call %s, required fields exceed %d bytes including LF\n", o.ID, c.limit)
-			return
+			return c.limit, false
 		}
 		// The frame already identifies the attempt. Its trace and node are useful only if they fit.
 		// The tail replaces the closing brace, leaving one byte for LF.
@@ -218,4 +225,5 @@ func (l *lines) Observe(o observe.Observation) {
 	}
 	l.buf = append(l.buf, '\n')
 	_, _ = l.w.Write(l.buf)
+	return 0, true
 }

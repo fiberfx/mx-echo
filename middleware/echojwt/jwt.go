@@ -34,6 +34,8 @@ type Config struct {
 	//
 	// Note: when the error handler returns nil, the handler runs only if ContinueOnIgnoredError is set; without it the
 	// answer is an empty 200. The error is never nil.
+	// An error returned as it came may have no status and is then answered with 500: for a 401 return
+	// echo.ErrUnauthorized.Wrap(err).
 	ErrorHandler func(c *echo.Context, err error) error
 
 	// ContinueOnIgnoredError allows the next middleware/handler to be called when ErrorHandler decides to
