@@ -383,8 +383,8 @@ func checkWildcardPathThrough(row wildcardPathRow) error {
 	return nil
 }
 
-// checkOriginThrough asks both adapters of the decision: CORS answers an allowed origin with the spelling it was
-// configured with, and CSRF lets a cross-site POST from a trusted origin through.
+// checkOriginThrough asks both adapters of the decision: CORS answers an allowed origin as the request sent it (the table
+// holds the spelling it was configured with), and CSRF lets a cross-site POST from a trusted origin through.
 func checkOriginThrough(row originRow) error {
 	want, wantOK := httprule.MatchOrigin(row.Allowed, row.Origin)
 
@@ -399,11 +399,15 @@ func checkOriginThrough(row originRow) error {
 	if ok {
 		match = values[0]
 	}
-	if match != row.Match || ok != row.OK {
-		return fmt.Errorf("origin %q through CORS = %q, %v; the table says %q, %v", row.Origin, match, ok, row.Match, row.OK)
+	sent := ""
+	if row.OK {
+		sent = row.Origin
 	}
-	if match != want || ok != wantOK {
-		return fmt.Errorf("origin %q: CORS gives %q, %v and the function %q, %v", row.Origin, match, ok, want, wantOK)
+	if match != sent || ok != row.OK {
+		return fmt.Errorf("origin %q through CORS = %q, %v; want %q, %v", row.Origin, match, ok, sent, row.OK)
+	}
+	if want != row.Match || ok != wantOK {
+		return fmt.Errorf("origin %q: CORS allows it = %v, and the function gives %q, %v", row.Origin, ok, want, wantOK)
 	}
 
 	req = httptest.NewRequest(http.MethodPost, "/", nil)

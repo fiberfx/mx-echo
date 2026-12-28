@@ -27,10 +27,14 @@ type StartConfig struct {
 	// CertFilesystem is filesystem is used to read `certFile` and `keyFile` when StartTLS method is called.
 	CertFilesystem fs.FS
 
-	// TLSConfig is used to configure TLS. If Listener is set, TLSConfig is not used to create the listener.
+	// TLSConfig is used to configure TLS when StartConfig creates the listener.
+	// If Listener is set, TLSConfig is not used to create or configure the listener,
+	// and StartTLS clones a non-nil TLSConfig without mutating the caller's config.
 	TLSConfig *tls.Config
 
 	// Listener is used to start server with the custom listener.
+	// Echo serves Listener as provided without wrapping it in TLS; when used with
+	// StartTLS, a caller-supplied TLS listener must already carry its own certificates.
 	Listener net.Listener
 	// ListenerNetwork is used configure on which Network listener will use.
 	// If Listener is set, ListenerNetwork is not used.

@@ -304,6 +304,9 @@ func (config CORSConfig) starAllowOriginFunc(c *echo.Context, origin string) (st
 }
 
 func (config CORSConfig) defaultAllowOriginFunc(c *echo.Context, origin string) (string, bool, error) {
-	allowedOrigin, allowed := httprule.MatchOrigin(config.AllowOrigins, origin)
-	return allowedOrigin, allowed, nil
+	if _, allowed := httprule.MatchOrigin(config.AllowOrigins, origin); !allowed {
+		return "", false, nil
+	}
+	// as the browser sent it: it compares the answer with its own spelling
+	return origin, true, nil
 }

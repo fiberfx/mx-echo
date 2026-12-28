@@ -164,7 +164,7 @@ func TestRouterPatternRouteInfo(t *testing.T) {
 		{http.MethodGet, "/users/x", http.StatusNotFound, ""},
 	})
 	rec := serveSegmentParam(e, http.MethodPost, "/users/7")
-	assert.Equal(t, "OPTIONS, GET", rec.Header().Get(echo.HeaderAllow))
+	assert.Equal(t, "OPTIONS, GET, HEAD", rec.Header().Get(echo.HeaderAllow))
 
 	require.NoError(t, e.Router().Remove(http.MethodGet, "/users/{id:[0-9]+}"))
 	checkRoutes(t, e, []routeCase{{http.MethodGet, "/users/7", http.StatusNotFound, ""}})
@@ -511,7 +511,7 @@ func TestRouterCompoundRouteInfo(t *testing.T) {
 		{http.MethodPost, "/commit/abcd.diff", http.StatusMethodNotAllowed, ""},
 	})
 	rec := serveSegmentParam(e, http.MethodPost, "/commit/abcd.diff")
-	assert.Equal(t, "OPTIONS, GET, PUT", rec.Header().Get(echo.HeaderAllow))
+	assert.Equal(t, "OPTIONS, GET, HEAD, PUT", rec.Header().Get(echo.HeaderAllow))
 
 	require.NoError(t, e.Router().Remove(http.MethodGet, path))
 	checkRoutes(t, e, []routeCase{

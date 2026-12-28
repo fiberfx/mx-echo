@@ -363,7 +363,7 @@ func (m *routeMethods) updateAllowHeader() {
 		buf.WriteString(", ")
 		buf.WriteString(http.MethodGet)
 	}
-	if hasAnyMethod || m.head != nil {
+	if hasAnyMethod || m.head != nil || (m.get != nil && m.get.wrappedHeadHandler != nil) { // AutoHandleHEAD serves HEAD with GET
 		buf.WriteString(", ")
 		buf.WriteString(http.MethodHead)
 	}
@@ -425,7 +425,7 @@ func (r *DefaultRouter) Routes() Routes {
 // Remove unregisters registered route
 func (r *DefaultRouter) Remove(method string, path string) error {
 	currentNode := r.tree
-	if currentNode == nil || (currentNode.isLeaf && !currentNode.isHandler) {
+	if currentNode == nil || (currentNode.isLeaf && !currentNode.hasRoute()) {
 		return errors.New("router has no routes to remove")
 	}
 
@@ -440,7 +440,7 @@ func (r *DefaultRouter) Remove(method string, path string) error {
 		searchOffset += len(currentNode.prefix)
 
 		if search == "" {
-			if currentNode.isHandler {
+			if currentNode.hasRoute() {
 				nodeToRemove = currentNode
 			}
 			break
@@ -453,10 +453,6 @@ func (r *DefaultRouter) Remove(method string, path string) error {
 	}
 
 	if nodeToRemove == nil {
-		return errors.New("could not find route to remove by given path")
-	}
-
-	if !nodeToRemove.isHandler {
 		return errors.New("could not find route to remove by given path")
 	}
 
@@ -479,7 +475,7 @@ func (r *DefaultRouter) Remove(method string, path string) error {
 	nodeToRemove.setHandler(method, nil)
 	r.routes = append(r.routes[:rIndex], r.routes[rIndex+1:]...)
 
-	if !nodeToRemove.isHandler && nodeToRemove.isLeaf {
+	if !nodeToRemove.hasRoute() && nodeToRemove.isLeaf {
 		// TODO: if !nodeToRemove.isLeaf and has at least 2 children merge paths for remaining nodes?
 		current := nodeToRemove
 		for {
@@ -513,7 +509,7 @@ func (r *DefaultRouter) Remove(method string, path string) error {
 			}
 
 			parent.refreshLeaf()
-			if !parent.isLeaf || parent.isHandler {
+			if !parent.isLeaf || parent.hasRoute() {
 				break
 			}
 			current = parent
@@ -831,6 +827,11 @@ func newNode(
 // whether the slice is nil or an emptied-but-non-nil slice left behind after a removal.
 func (n *node) refreshLeaf() {
 	n.isLeaf = len(n.staticChildren) == 0 && len(n.patternChildren) == 0 && n.paramChild == nil && n.anyChild == nil
+}
+
+// hasRoute reports whether the node has a route, a RouteNotFound route included.
+func (n *node) hasRoute() bool {
+	return n.isHandler || n.methods.notFoundHandler != nil
 }
 
 // addPatternChild puts c before the first pattern child that segmentPattern.before ranks after it, so equal ones keep
