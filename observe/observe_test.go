@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -438,6 +439,47 @@ func TestSinkFunc(t *testing.T) {
 
 // cor is a COR of the registered system mxe, one of ecd-id's vectors.
 const cor = "mxe_cor_23obzcbapvupu2272222"
+
+func TestAppendBoundedJSON(t *testing.T) {
+	o := routed(t)
+	o.Pattern = "/a/é/界/\"\\\xff"
+	o.Correlation, _ = reqid.ParseCorrelation(cor)
+	o.StartMilli, o.DurMicro = 1700000000000, 4200
+	var want map[string]any
+	full := o.AppendJSON(nil)
+	if err := json.Unmarshal(full, &want); err != nil {
+		t.Fatal(err)
+	}
+	// Compute each boundary independently, including the bytes after escaping and replacing bad UTF-8.
+	const prefix = "prior"
+	limit := len(full)
+	for _, keys := range [][]string{nil, {"attempt"}, {"build"}, {"handler"}, {"start_ms", "dur_us"}} {
+		for _, k := range keys {
+			delete(want, k)
+		}
+		b, err := json.Marshal(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, budget := range []int{limit, len(b)} {
+			line, ok := o.AppendBoundedJSON([]byte(prefix), budget)
+			body, found := bytes.CutPrefix(line, []byte(prefix))
+			var got map[string]any
+			if !ok || !found || len(body) != len(b) || json.Unmarshal(body, &got) != nil || !maps.Equal(got, want) {
+				t.Fatalf("budget %d, got %q, %v, want prefix and %s", budget, line, ok, b)
+			}
+			if !utf8.Valid(body) || (budget == len(full) && !bytes.Equal(body, full)) {
+				t.Fatalf("budget %d corrupted the JSON: %q", budget, body)
+			}
+		}
+		limit = len(b) - 1
+	}
+	for _, budget := range []int{limit, 0, -1} {
+		if out, ok := o.AppendBoundedJSON([]byte(prefix), budget); ok || string(out) != prefix {
+			t.Errorf("budget %d wrote %q, %v without room for required fields", budget, out, ok)
+		}
+	}
+}
 
 // TestAppendJSONMeasured holds the three keys that follow the twelve: each is there when its fact is, and a line with
 // none of them is the line as it was before they existed.
