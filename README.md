@@ -289,7 +289,7 @@ api := e.Group("/api", echojwt.JWT(secret))      // 401 without a valid token; t
 
 What differs from LabStack's:
 
-- **`echojwt`** refuses an empty `[]byte` as a signing key, as a secret that is not set gives, also inside a `jwt.VerificationKeySet`: when the middleware is made, or, for a key from `KeyFunc`, when a token comes. Anybody can sign a token with the empty key. It also refuses a `TokenLookup` that names no known source, such as `cookies:token`, and `ErrorHandler` never gets a nil error.
+- **`echojwt`** refuses an empty `[]byte` as a signing key, as a secret that is not set gives, also inside a `jwt.VerificationKeySet`, and a key of zero bytes only, which HMAC takes for the same: when the middleware is made, or, for a key from `KeyFunc`, when a token comes. Anybody can sign a token with the empty key. It also refuses a `TokenLookup` that names no known source, such as `cookies:token`, and `ErrorHandler` never gets a nil error.
 - **`echoprometheus`** goes on when the push gateway cannot be reached; LabStack's `RunPushGatewayGatherer` ends the process with a nil pointer then. It also closes each answer of the gateway.
 - **`echootel`** names itself in traces and metrics: the scope is `code.jonnify.com/mx-echo/middleware/echootel/v7` and the version that of MX Echo. A dashboard that selects LabStack's scope needs the new name.
 

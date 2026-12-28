@@ -270,8 +270,9 @@ func (config ProxyConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 	}
 
 	// a map of its own: the caller may give the same one to another middleware
-	rules := rewriteRulesRegex(config.Rewrite)
+	rules := make(map[*regexp.Regexp]string, len(config.RegexRewrite)+len(config.Rewrite))
 	maps.Copy(rules, config.RegexRewrite)
+	maps.Copy(rules, rewriteRulesRegex(config.Rewrite))
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) (err error) {

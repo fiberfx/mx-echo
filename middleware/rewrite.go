@@ -59,8 +59,9 @@ func (config RewriteConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 		return nil, errors.New("echo rewrite middleware requires url path rewrite rules or regex rules")
 	}
 
-	rules := rewriteRulesRegex(config.Rules)
+	rules := make(map[*regexp.Regexp]string, len(config.RegexRules)+len(config.Rules))
 	maps.Copy(rules, config.RegexRules)
+	maps.Copy(rules, rewriteRulesRegex(config.Rules))
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) (err error) {

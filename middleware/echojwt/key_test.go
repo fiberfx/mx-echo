@@ -21,6 +21,7 @@ func TestEmptySigningKeyIsRefused(t *testing.T) {
 	for name, config := range map[string]echojwt.Config{
 		"bytes":          {SigningKey: []byte("")},
 		"nil bytes":      {SigningKey: []byte(nil)},
+		"zero bytes":     {SigningKey: make([]byte, 32)},
 		"one of several": {SigningKeys: map[string]any{"a": []byte("secret"), "b": []byte("")}},
 		"in a set":       {SigningKey: jwt.VerificationKeySet{Keys: []jwt.VerificationKey{[]byte("secret"), []byte("")}}},
 		"set of a kid":   {SigningKeys: map[string]any{"a": jwt.VerificationKeySet{Keys: []jwt.VerificationKey{[]byte(nil)}}}},
@@ -33,8 +34,10 @@ func TestEmptySigningKeyIsRefused(t *testing.T) {
 			assert.Panics(t, func() { echojwt.WithConfig(config) })
 		})
 	}
-	// ignored keys are not checked: KeyFunc takes their place
+	// a key that another one takes the place of is not checked
 	_, err := echojwt.Config{SigningKey: []byte(""), KeyFunc: func(*jwt.Token) (any, error) { return []byte("k"), nil }}.ToMiddleware()
+	assert.NoError(t, err)
+	_, err = echojwt.Config{SigningKey: []byte(""), SigningKeys: map[string]any{"a": []byte("k")}}.ToMiddleware()
 	assert.NoError(t, err)
 }
 
@@ -102,6 +105,9 @@ func TestLookupWithoutAKnownSourceIsRefused(t *testing.T) {
 	mw, err := echojwt.Config{SigningKey: []byte("secret"), TokenLookup: "cookies:token"}.ToMiddleware()
 	assert.ErrorContains(t, err, "cookies:token")
 	assert.Nil(t, mw)
+	nothing := func(*echo.Context) ([]string, middleware.ExtractorSource, error) { return nil, "", nil }
+	_, err = echojwt.Config{SigningKey: []byte("secret"), TokenLookup: "cookies:token", TokenLookupFuncs: []middleware.ValuesExtractor{nothing}}.ToMiddleware()
+	assert.Error(t, err)
 }
 
 // An error handler that returns the error it gets must refuse, also when no extractor said why it found nothing.

@@ -4,6 +4,7 @@
 package echojwt
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net/http"
@@ -209,7 +210,7 @@ func (config Config) ToMiddleware() (echo.MiddlewareFunc, error) {
 		return nil, errors.New("jwt middleware requires signing key")
 	}
 	if config.KeyFunc == nil && config.ParseTokenFunc == nil {
-		if emptyKey(config.SigningKey) {
+		if len(config.SigningKeys) == 0 && emptyKey(config.SigningKey) {
 			return nil, errors.New("jwt middleware: the signing key is empty")
 		}
 		for kid, key := range config.SigningKeys {
@@ -228,12 +229,11 @@ func (config Config) ToMiddleware() (echo.MiddlewareFunc, error) {
 	if ceErr != nil {
 		return nil, ceErr
 	}
+	if config.TokenLookup != "" && len(extractors) == 0 {
+		return nil, fmt.Errorf("jwt middleware: no known source in the token lookup %q", config.TokenLookup)
+	}
 	if len(config.TokenLookupFuncs) > 0 {
 		extractors = append(slices.Clip(config.TokenLookupFuncs), extractors...) // never into the caller's array
-	}
-
-	if len(extractors) == 0 {
-		return nil, fmt.Errorf("jwt middleware: no known source in the token lookup %q", config.TokenLookup)
 	}
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
@@ -336,12 +336,13 @@ func (config Config) defaultParseTokenFunc(c *echo.Context, auth string) (interf
 	return token, nil
 }
 
-// emptyKey reports a key of no bytes, as an environment variable that is not set gives: anybody can sign with it. A set
-// is empty when one of its keys is, because a token needs to match only one of them.
+// emptyKey reports a key of no bytes, as an environment variable that is not set gives: anybody can sign with it. HMAC
+// pads a key with zero bytes, so a key of nothing else is the empty key too. A set is empty when one of its keys is,
+// because a token needs to match only one of them.
 func emptyKey(key any) bool {
 	switch key := key.(type) {
 	case []byte:
-		return len(key) == 0
+		return len(bytes.Trim(key, "\x00")) == 0
 	case jwt.VerificationKeySet:
 		return len(key.Keys) == 0 || slices.ContainsFunc(key.Keys, func(k jwt.VerificationKey) bool { return emptyKey(k) })
 	}
