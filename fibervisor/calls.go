@@ -3,7 +3,6 @@
 package fibervisor
 
 import (
-	"errors"
 	"io"
 	"os"
 	"runtime"
@@ -29,10 +28,10 @@ const (
 // out of a child's environment. Windows has no fv, and there it is always false.
 //
 // The first call decides for the process, and the channel stays open until the process ends, when fv ends the
-// attempt's lines. A child started after it does not inherit the channel. The writer refuses a Write larger
-// than FV_CALLS_MAX, including the newline. A missing limit (older fv), malformed text or zero gives the
-// platform's atomic limit, also the ceiling: 4,096 bytes on Linux, 512 elsewhere. A Write waits while the pipe
-// is full and is lost when fv is gone.
+// attempt's lines. A child started after it does not inherit the channel. Lines and LinesOf, given the channel itself,
+// fit each line to FV_CALLS_MAX, its newline included; a missing limit (older fv), malformed text or zero gives the
+// platform's atomic limit, also the ceiling: 4,096 bytes on Linux, 512 elsewhere. Any other write passes as it is, and
+// fv drops a line above its limit and counts it. A Write waits while the pipe is full and is lost when fv is gone.
 func (s Supervision) Calls() (io.Writer, bool) {
 	if !s.held() {
 		return nil, false
@@ -51,18 +50,16 @@ var callChannel = sync.OnceValue(func() io.Writer {
 	return &callWriter{w: os.NewFile(uintptr(fd), "fv-calls"), limit: callLimit(os.Getenv(callsMaxEnv))}
 })
 
-// The limit belongs to the pipe. An ordinary writer is never budgeted, even in a supervised process.
+// callWriter carries the limit of the pipe to Lines, which fits each line to it. An ordinary writer has none, even in a
+// supervised process.
 type callWriter struct {
 	w     io.Writer
 	limit int
 }
 
-func (c *callWriter) Write(p []byte) (int, error) {
-	if len(p) > c.limit {
-		return 0, errors.New("fibervisor: write exceeds the call channel limit")
-	}
-	return c.w.Write(p)
-}
+// Write passes p on as it is. It refuses nothing: a bufio.Writer around the channel would stop at the first error, and fv
+// itself drops a line that is too long and counts it.
+func (c *callWriter) Write(p []byte) (int, error) { return c.w.Write(p) }
 
 func callLimit(text string) int {
 	ceiling := 512

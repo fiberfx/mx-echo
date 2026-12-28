@@ -180,7 +180,8 @@ func Build() string {
 //
 // Given the writer from Supervision.Calls directly, Lines budgets for the final newline and uses
 // observe.Observation.AppendBoundedJSON. If the required fields alone exceed the limit, no call is
-// written. A diagnostic on standard error names the request and the limit.
+// written. A diagnostic on standard error names the request and the limit. Around the channel, a buffer hides
+// the limit: Lines then writes each observation whole, and fv drops one that is too long.
 func Lines(w io.Writer) observe.Sink {
 	return &lines{w: w}
 }

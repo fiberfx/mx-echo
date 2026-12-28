@@ -137,9 +137,6 @@ func checkWireLimit(t *testing.T, limit int) {
 			sink.Observe(o)
 		}
 		sink.Observe(big)
-		if n, err := w.Write([]byte(big.Method)); n != 0 || err == nil {
-			t.Fatalf("oversized direct Write returned %d, %v", n, err)
-		}
 		return
 	}
 	r, w, err := os.Pipe()

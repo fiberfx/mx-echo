@@ -3,6 +3,8 @@
 package fibervisor
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -136,5 +138,27 @@ func TestConcurrentCallWrites(t *testing.T) {
 				t.Errorf("request %d changed at limit %d: %s", i, limit, raw)
 			}
 		}
+	}
+}
+
+// A service may buffer its lines. Neither a flush of many nor a line above the limit may stop the lines after it: fv drops
+// that one line itself.
+func TestBufferAroundTheCallChannel(t *testing.T) {
+	const limit, count = 512, 100
+	var got bytes.Buffer
+	buffered := bufio.NewWriter(&callWriter{w: &got, limit: limit})
+	sink := Lines(buffered)
+	for i := range count {
+		o := observe.Observation{ID: reqid.New(3, uint32(i)), Method: "GET", Pattern: "/"}
+		if i == 10 {
+			o.Build = strings.Repeat("x", limit)
+		}
+		sink.Observe(o)
+	}
+	if err := buffered.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if n := bytes.Count(got.Bytes(), []byte("\n")); n != count {
+		t.Errorf("%d lines arrived, want %d", n, count)
 	}
 }
