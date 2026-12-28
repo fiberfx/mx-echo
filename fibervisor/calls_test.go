@@ -5,6 +5,7 @@
 package fibervisor_test
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -18,6 +19,8 @@ import (
 
 	"code.jonnify.com/mx-echo/v7/fibervisor"
 	"code.jonnify.com/mx-echo/v7/observe"
+	"code.jonnify.com/mx-echo/v7/outcome"
+	"code.jonnify.com/mx-echo/v7/reqid"
 )
 
 // callsChild is set in a process that TestCalls starts, as fv starts a leaf: descriptor 3 is what the test gives it.
@@ -74,6 +77,106 @@ func callsLeaf(t *testing.T, fd3 *os.File, env ...string) string {
 // attempt is the environment fv gives a leaf.
 func attempt() []string {
 	return []string{"TRACEPARENT=" + header(fvTrace, derive(fvTrace, fvAttempt)), "FV_PATH=" + fvAttempt, "FV_TRACE=" + fvTrace}
+}
+
+// TestCallWireLimit gives the leaf a real channel. The last byte of a write is LF, even for an
+// escaped pattern with non-ASCII text and a request that carried both a caller and a correlation.
+func TestCallWireLimit(t *testing.T) {
+	limits := []int{512, 480}
+	if runtime.GOOS == "linux" {
+		limits = append(limits, 4096)
+	}
+	for _, limit := range limits {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) { checkWireLimit(t, limit) })
+	}
+}
+
+func checkWireLimit(t *testing.T, limit int) {
+	s := attemptOf(fvTrace, fvAttempt)
+	link, _ := reqid.ParseTraceparent(header(fvOtherTrace, "00f067aa0ba902b7"))
+	cor, _ := reqid.ParseCorrelation("3cl_cor_2n2oahe7u2222kn2226o")
+	if link.IsZero() || cor.IsZero() {
+		t.Fatal("invalid fixture")
+	}
+	var requests []observe.Observation
+	var want bytes.Buffer
+	for i, size := range []int{limit - 1, limit, limit + 1, limit} {
+		o := observe.Observation{
+			ID: reqid.New(1, uint32(i)), Link: link, Correlation: cor, Attempt: s.Path, Build: "app",
+			Method: "POST", Admission: observe.Routed, Pattern: "POST /api/é/界/\"\\\n", Handler: observe.None,
+			Kind: outcome.BusinessRefusal, Status: 422, Committed: true, StartMilli: 1700000000000, DurMicro: 123,
+		}
+		o.Build += strings.Repeat("x", size-len(followed(append(o.AppendJSON(nil), '\n'), s)))
+		requests = append(requests, o)
+		plain := append(o.AppendJSON(nil), '\n')
+		full := followed(plain, s)
+		var ordinary bytes.Buffer
+		fibervisor.LinesOf(&ordinary, s).Observe(o)
+		if len(full) != size || ordinary.String() != full {
+			t.Fatalf("ordinary writer changed at %d bytes: %q", size, &ordinary)
+		}
+		if size > limit {
+			want.Write(plain) // the channel already names the attempt and its trace
+		} else {
+			want.WriteString(full)
+		}
+	}
+	big := observe.Observation{ID: reqid.New(2, 1), Method: strings.Repeat("X", limit+1)}
+	if os.Getenv(callsChild) == "limit" {
+		held, ok := fibervisor.Read()
+		if !ok {
+			t.Fatal("missing supervision")
+		}
+		w, ok := held.Calls()
+		if !ok {
+			t.Fatal("missing call channel")
+		}
+		t.Setenv("FV_CALLS_MAX", "1") // the channel's first use decided its limit
+		sink := fibervisor.LinesOf(w, held)
+		for _, o := range requests {
+			sink.Observe(o)
+		}
+		sink.Observe(big)
+		if n, err := w.Write([]byte(big.Method)); n != 0 || err == nil {
+			t.Fatalf("oversized direct Write returned %d, %v", n, err)
+		}
+		return
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	cmd := exec.Command(os.Args[0], fmt.Sprintf("-test.run=^TestCallWireLimit$/^%d$", limit))
+	cmd.Env = append(append(os.Environ(), attempt()...), callsChild+"=limit", "FV_CALLS=3", fmt.Sprintf("FV_CALLS_MAX=%d", limit))
+	cmd.ExtraFiles = []*os.File{w}
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Start()
+	w.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(r)
+	if waitErr := cmd.Wait(); waitErr != nil {
+		t.Fatalf("leaf: %v\n%s%s", waitErr, &stdout, &stderr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	diagnostic := stderr.String()
+	if strings.Count(diagnostic, "\n") != 1 || !strings.Contains(diagnostic, big.ID.String()) ||
+		!strings.Contains(diagnostic, fmt.Sprintf("%d bytes", limit)) || strings.Contains(diagnostic, big.Method) {
+		t.Errorf("missing or unsafe overflow diagnostic: %s", diagnostic)
+	}
+	for line := range bytes.Lines(got) {
+		if len(line) > limit {
+			t.Errorf("wrote %d JSON bytes, %d including LF, limit %d: %s", len(line)-1, len(line), limit, line)
+		}
+	}
+	if !bytes.Equal(got, want.Bytes()) {
+		t.Errorf("channel got %q, want %q", got, want.Bytes())
+	}
 }
 
 func TestCalls(t *testing.T) {

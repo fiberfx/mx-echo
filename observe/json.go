@@ -18,6 +18,36 @@ const hexDigits = "0123456789abcdef"
 // when StartMilli is above 0. They are the names a reader of fv's call lines looks for, and such a reader takes a key
 // that is there for a fact: "none" would be an id that does not parse, and 0 a request of 1970.
 func (o Observation) AppendJSON(dst []byte) []byte {
+	return o.appendJSON(dst, allFields)
+}
+
+// AppendBoundedJSON appends the same object as AppendJSON within limit bytes of new data. When necessary
+// it leaves out whole fields in order: attempt, build, handler, then start_ms and dur_us together. If even
+// that object is too long it returns the original prefix and false. The limit excludes any line ending.
+func (o Observation) AppendBoundedJSON(dst []byte, limit int) ([]byte, bool) {
+	// A method is client text. Avoid copying an impossibly large one into a sink's reusable buffer.
+	if len(o.Method) > limit || len(o.Pattern) > limit {
+		return dst, false
+	}
+	for omit := allFields; omit <= omitTimes; omit++ {
+		line := o.appendJSON(dst, omit)
+		if len(line)-len(dst) <= limit {
+			return line, true
+		}
+		dst = line[:len(dst)]
+	}
+	return dst, false
+}
+
+const (
+	allFields = iota
+	omitAttempt
+	omitBuild
+	omitHandler
+	omitTimes
+)
+
+func (o Observation) appendJSON(dst []byte, omit int) []byte {
 	dst = append(dst, `{"id":`...)
 	if o.ID.IsZero() {
 		dst = appendString(dst, None)
@@ -34,18 +64,24 @@ func (o Observation) AppendJSON(dst []byte) []byte {
 		dst, _ = o.Link.AppendText(dst)
 		dst = append(dst, '"')
 	}
-	dst = append(dst, `,"attempt":`...)
-	dst = appendString(dst, o.Attempt)
-	dst = append(dst, `,"build":`...)
-	dst = appendString(dst, o.Build)
+	if omit < omitAttempt {
+		dst = append(dst, `,"attempt":`...)
+		dst = appendString(dst, o.Attempt)
+	}
+	if omit < omitBuild {
+		dst = append(dst, `,"build":`...)
+		dst = appendString(dst, o.Build)
+	}
 	dst = append(dst, `,"method":`...)
 	dst = appendString(dst, o.Method)
 	dst = append(dst, `,"admission":`...)
 	dst = appendString(dst, o.Admission.String())
 	dst = append(dst, `,"pattern":`...)
 	dst = appendString(dst, o.Pattern)
-	dst = append(dst, `,"handler":`...)
-	dst = appendString(dst, o.Handler)
+	if omit < omitHandler {
+		dst = append(dst, `,"handler":`...)
+		dst = appendString(dst, o.Handler)
+	}
 	dst = append(dst, `,"kind":`...)
 	dst = appendString(dst, o.Kind.String())
 	dst = append(dst, `,"status":`...)
@@ -59,7 +95,7 @@ func (o Observation) AppendJSON(dst []byte) []byte {
 		dst, _ = o.Correlation.AppendText(dst)
 		dst = append(dst, '"')
 	}
-	if o.StartMilli > 0 {
+	if omit < omitTimes && o.StartMilli > 0 {
 		dst = append(dst, `,"start_ms":`...)
 		dst = strconv.AppendInt(dst, o.StartMilli, 10)
 		dst = append(dst, `,"dur_us":`...)

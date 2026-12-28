@@ -19,7 +19,9 @@ package fibervisor
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
+	"os"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -175,6 +177,10 @@ func Build() string {
 // leaf's output, is one only while whatever reads it keeps reading; the channel of Supervision.Calls is one while fv
 // holds the attempt. A service that cannot rely on either gives a writer that buffers and does not block, and that
 // writer guards its own buffer, since the sink's lock covers the Write alone.
+//
+// Given the writer from Supervision.Calls directly, Lines budgets for the final newline and uses
+// observe.Observation.AppendBoundedJSON. If the required fields alone exceed the limit, no call is
+// written. A diagnostic on standard error names the request and the limit.
 func Lines(w io.Writer) observe.Sink {
 	return &lines{w: w}
 }
@@ -191,9 +197,23 @@ type lines struct {
 func (l *lines) Observe(o observe.Observation) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.buf = o.AppendJSON(l.buf[:0])
-	if l.tail != nil {
-		l.buf = append(l.buf[:len(l.buf)-1], l.tail...)
+	tail := l.tail
+	if c, ok := l.w.(*callWriter); ok {
+		l.buf, ok = o.AppendBoundedJSON(l.buf[:0], c.limit-1)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "fibervisor: dropped call %s, required fields exceed %d bytes including LF\n", o.ID, c.limit)
+			return
+		}
+		// The frame already identifies the attempt. Its trace and node are useful only if they fit.
+		// The tail replaces the closing brace, leaving one byte for LF.
+		if len(l.buf)+len(tail) > c.limit {
+			tail = nil
+		}
+	} else {
+		l.buf = o.AppendJSON(l.buf[:0])
+	}
+	if tail != nil {
+		l.buf = append(l.buf[:len(l.buf)-1], tail...)
 	}
 	l.buf = append(l.buf, '\n')
 	_, _ = l.w.Write(l.buf)

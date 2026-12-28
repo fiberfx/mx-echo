@@ -44,8 +44,9 @@ func Read() (Supervision, bool) {
 // s.Trace, and "attempt_node", s.AttemptNode, so that `fv show` can be run from any line. It writes them only when
 // s.Trace is 32 and s.AttemptNode 16 lowercase hex digits, the shapes fv writes, so neither value needs escaping.
 // For any other s, the zero Supervision among them, it writes exactly what Lines writes. The shapes are checked,
-// not the derivation: only Read gives a node fv derived. It builds the keys once: a line costs what a line of
-// Lines costs.
+// not the derivation: only Read gives a node fv derived. It builds the keys once. On the writer from Calls
+// it adds them only when both fit after the observation and newline. fv already knows the trace and attempt
+// from the channel and derives the call node from the request id.
 func LinesOf(w io.Writer, s Supervision) observe.Sink {
 	if !isHex(s.Trace, traceEnd-traceStart) || !isHex(s.AttemptNode, spanEnd-spanStart) {
 		return Lines(w)
