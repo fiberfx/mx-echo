@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## MX Echo v7.7.0 — 2026-12-28
 
 The fixes of LabStack Echo v5.5.0, and JWT, Prometheus and OpenTelemetry on the types of MX Echo.
 
@@ -9,6 +9,8 @@ The fixes of LabStack Echo v5.5.0, and JWT, Prometheus and OpenTelemetry on the 
 - `code.jonnify.com/mx-echo/v7`: Fixed, package `fibervisor`: a line for fv's call channel fits the channel's byte limit, its newline included. On macOS a call with a caller and a correlation id could pass the limit and was lost. A reader of these lines must allow [optional fields to be absent](README.md#run-under-the-fv-supervisor-opt-in). `Supervision.Env` and `LinkEnv` remove `FV_CALLS_MAX` along with `FV_CALLS`. Added: `observe.Observation.AppendBoundedJSON`, the same size rule for the JSON alone.
 - `code.jonnify.com/mx-echo/v7`: Changed: the types of `ecd/problem` begin with `https://code.jonnify.com/mx-echo/problems/`. Up to v7.6.0 they began with `https://echo.jonnify.com/ecd/problems/`, a host that no longer exists. A client that compares `type` needs the new address; `code` is as it was. [PROBLEMS.md](ecd/problem/PROBLEMS.md) describes each type.
 - `code.jonnify.com/mx-echo/middleware/echojwt/v7`: the first release: LabStack's echo-jwt v5.0.2 on the types of MX Echo ([how to change over](README.md#add-jwt-prometheus-or-opentelemetry)). An empty `[]byte` as a signing key is refused, also in a `jwt.VerificationKeySet` or from `KeyFunc`, and so is a key of zero bytes only, which HMAC takes for the same. So is a `TokenLookup` that names no known source. `ErrorHandler` never gets a nil error: LabStack's gives it one when nothing looked for a token, and a handler that returns it with `ContinueOnIgnoredError` lets the request through.
+- `code.jonnify.com/mx-echo/ownerstore/v7`: requires `code.jonnify.com/mx-echo/v7` v7.7.0; no other change.
+- `code.jonnify.com/mx-echo/middleware/ratemem/v7`: requires `code.jonnify.com/mx-echo/v7` v7.7.0; no other change.
 - `code.jonnify.com/mx-echo/middleware/echoprometheus/v7`: the first release: LabStack's echo-prometheus v0.0.1 on the types of MX Echo. `RunPushGatewayGatherer` goes on when the gateway cannot be reached, where LabStack's ends the process, and closes each answer.
 - `code.jonnify.com/mx-echo/middleware/echootel/v7`: the first release: LabStack's echo-otel v5.0.0 on the types of MX Echo. Its scope name, its version and `TracerKey`'s value are its own.
 

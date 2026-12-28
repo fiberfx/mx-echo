@@ -20,9 +20,9 @@ Open the directory containing `go.mod` and run `go list ./...` or `go test ./...
 - [Route metadata](README.md#use-route-metadata) is available separately from `code.jonnify.com/mx-echo/v7/route`. The alias `echo.RouteInfo` refers to `route.Info`, so reflection reports the name `Info`. The aliases `echo.Routes`, `echo.PathValue` and `echo.PathValues` keep their names. All four types are defined in `route`.
 - [Rate limiting](README.md#choose-a-rate-limiter-store) requires a store. Keep custom stores in `middleware.RateLimiter(store)`. For the memory store, import `code.jonnify.com/mx-echo/middleware/ratemem/v7`. v7.0.3 and earlier use `middleware.NewRateLimiterMemoryStore`; from v7.1.0 use `ratemem.New` or `ratemem.NewWithConfig`. On a public server also set `ratemem.Config.MaxVisitors` and `IdentifierExtractor: middleware.IdentifyByNetwork` (both since v7.6.0).
 
-## Unreleased: JWT, Prometheus and OpenTelemetry
+## Added in v7.7.0: JWT, Prometheus and OpenTelemetry
 
-[Add JWT, Prometheus or OpenTelemetry](README.md#add-jwt-prometheus-or-opentelemetry): import `code.jonnify.com/mx-echo/middleware/echojwt/v7`, `.../echoprometheus/v7` or `.../echootel/v7` in place of `github.com/labstack/echo-jwt/v5`, `echo-prometheus` or `echo-otel/v5`. The API is the same; LabStack's modules do not compile with MX Echo. They are in no release up to v7.6.0.
+[Add JWT, Prometheus or OpenTelemetry](README.md#add-jwt-prometheus-or-opentelemetry): import `code.jonnify.com/mx-echo/middleware/echojwt/v7`, `.../echoprometheus/v7` or `.../echootel/v7` in place of `github.com/labstack/echo-jwt/v5`, `echo-prometheus` or `echo-otel/v5`. The API is the same; LabStack's modules do not compile with MX Echo.
 
 ## Added in v7.6.0: package `mcp`
 
