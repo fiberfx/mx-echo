@@ -46,8 +46,10 @@ var decodeRows = []decodeRow{
 	{name: "duplicate members, last wins", in: `{"jsonrpc":"2.0","id":1,"id":"b","method":"x","method":"y"}`, kind: jsonrpc.Request, id: `"b"`, method: "y"},
 	{name: "response with a result", in: `{"jsonrpc":"2.0","id":1,"result":{}}`, kind: jsonrpc.Response, id: `1`},
 	{name: "response with an error, null id", in: `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"x"}}`, kind: jsonrpc.Response},
+	{name: "params null", in: `{"jsonrpc":"2.0","id":2,"method":"x","params":null}`, kind: jsonrpc.Request, id: `2`, method: "x"},
 
 	// Violating: not JSON.
+	{name: "a string that is not UTF-8", in: "{\"jsonrpc\":\"2.0\",\"id\":\"\xff\",\"method\":\"x\"}", code: jsonrpc.ParseError, msg: "parse error"},
 	{name: "not json", in: `{not json`, code: jsonrpc.ParseError, msg: "parse error"},
 	{name: "empty body", in: ``, code: jsonrpc.ParseError, msg: "parse error"},
 	{name: "two values", in: `{} {}`, code: jsonrpc.ParseError, msg: "parse error"},
@@ -87,7 +89,6 @@ var decodeRows = []decodeRow{
 	// Violating: the params.
 	{name: "params an array", in: `{"jsonrpc":"2.0","id":1,"method":"x","params":[1]}`, kind: jsonrpc.Request, id: `1`, method: "x", code: jsonrpc.InvalidParams, msg: "params"},
 	{name: "params a string", in: `{"jsonrpc":"2.0","id":"s","method":"x","params":"p"}`, kind: jsonrpc.Request, id: `"s"`, method: "x", code: jsonrpc.InvalidParams, msg: "params"},
-	{name: "params null", in: `{"jsonrpc":"2.0","id":2,"method":"x","params":null}`, kind: jsonrpc.Request, id: `2`, method: "x", code: jsonrpc.InvalidParams, msg: "params"},
 	{name: "params of a notification", in: `{"jsonrpc":"2.0","method":"x","params":[1]}`, kind: jsonrpc.Notification, method: "x", code: jsonrpc.InvalidParams, msg: "params"},
 }
 

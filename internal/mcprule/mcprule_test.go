@@ -53,6 +53,8 @@ func TestDecide(t *testing.T) {
 		{"legacy initialize with a header", "", false, "initialize", "2025-11-25", mcprule.EraLegacyInit},
 		{"legacy 2025-11-25", "", false, "tools/list", "2025-11-25", mcprule.EraLegacy},
 		{"legacy 2025-06-18", "", false, "tools/call", "2025-06-18", mcprule.EraLegacy},
+		{"legacy in _meta too", "2025-11-25", true, "tools/list", "2025-11-25", mcprule.EraLegacy},
+		{"legacy initialize, legacy in _meta too", "2025-11-25", true, "initialize", "2025-11-25", mcprule.EraLegacyInit},
 	}
 	for _, c := range cases {
 		era, v := mcprule.Decide(c.meta, c.hasMeta, c.method, c.header, served)
@@ -63,6 +65,48 @@ func TestDecide(t *testing.T) {
 	// One legacy version served is enough for a legacy initialize.
 	if era, v := mcprule.Decide("", false, "initialize", "", []string{"2025-06-18"}); era != mcprule.EraLegacyInit || !accepted(v) {
 		t.Errorf("legacy initialize with 2025-06-18 served: Decide = %d, %+v; want era %d", era, v, mcprule.EraLegacyInit)
+	}
+}
+
+func TestHeaderless(t *testing.T) {
+	all := []string{"2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"}
+	if got := mcprule.Served([]string{"2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"}); !slices.Equal(got, all) {
+		t.Fatalf("Served of all four = %q, want %q", got, all)
+	}
+	if slices.Contains(served, mcprule.Headerless) {
+		t.Errorf("Served(nil) = %q serves %s, which must be named", served, mcprule.Headerless)
+	}
+	for _, header := range []string{"", "2025-03-26"} {
+		if era, v := mcprule.Decide("", false, "tools/list", header, all); era != mcprule.EraLegacy || !accepted(v) {
+			t.Errorf("header %q with 2025-03-26 served: Decide = %d, %+v; want era %d", header, era, v, mcprule.EraLegacy)
+		}
+	}
+	// The absent header stands for the oldest revision only without a _meta version.
+	if era, v := mcprule.Decide("2026-07-28", true, "tools/list", "", all); era != mcprule.EraRefused || v.Code != mcprule.HeaderMismatch {
+		t.Errorf("a modern _meta without the header: Decide = %d, %+v; want a header mismatch", era, v)
+	}
+}
+
+func TestNegotiate(t *testing.T) {
+	all := mcprule.Served([]string{"2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"})
+	for _, c := range []struct {
+		requested string
+		served    []string
+		want      string
+	}{
+		{"2025-06-18", served, "2025-06-18"},
+		{"2025-11-25", served, "2025-11-25"},
+		{"2025-03-26", all, "2025-03-26"},
+		{"2025-03-26", served, "2025-11-25"},
+		{"2024-11-05", served, "2025-11-25"},
+		{"2026-07-28", served, "2025-11-25"}, // a modern version is never negotiated by initialize
+		{"", served, "2025-11-25"},
+		{"2025-11-25", []string{"2026-07-28", "2025-06-18"}, "2025-06-18"},
+		{"2025-11-25", []string{"2026-07-28"}, ""},
+	} {
+		if got := mcprule.Negotiate(c.requested, c.served); got != c.want {
+			t.Errorf("Negotiate(%q, %q) = %q, want %q", c.requested, c.served, got, c.want)
+		}
 	}
 }
 
@@ -82,7 +126,10 @@ func TestDecideViolation(t *testing.T) {
 		{"header differs from _meta", "2026-07-28", true, "tools/list", "2025-11-25", served, mcprule.HeaderMismatch, "Header mismatch: MCP-Protocol-Version header value '2025-11-25' does not match body value '2026-07-28'", nil, ""},
 		{"header missing beside _meta", "2026-07-28", true, "tools/list", "", served, mcprule.HeaderMismatch, "MCP-Protocol-Version header missing", nil, ""},
 		{"_meta version unknown", "1900-01-01", true, "tools/list", "1900-01-01", served, mcprule.UnsupportedProtocolVersion, "Unsupported protocol version '1900-01-01'", served, "1900-01-01"},
-		{"_meta version legacy", "2025-11-25", true, "tools/list", "2025-11-25", served, mcprule.UnsupportedProtocolVersion, "Unsupported protocol version '2025-11-25'", served, "2025-11-25"},
+		{"_meta version legacy, header modern", "2025-11-25", true, "tools/list", "2026-07-28", served, mcprule.HeaderMismatch, "Header mismatch: MCP-Protocol-Version header value '2026-07-28' does not match body value '2025-11-25'", nil, ""},
+		{"_meta version legacy, narrowed out", "2025-11-25", true, "tools/list", "2025-11-25", []string{"2026-07-28"}, mcprule.UnsupportedProtocolVersion, "Unsupported protocol version '2025-11-25'", []string{"2026-07-28"}, "2025-11-25"},
+		{"_meta version unknown but in served", "2099-01-01", true, "tools/list", "2099-01-01", []string{"2099-01-01"}, mcprule.UnsupportedProtocolVersion, "Unsupported protocol version '2099-01-01'", []string{"2099-01-01"}, "2099-01-01"},
+		{"the oldest legacy header when it was not named", "", false, "tools/list", "2025-03-26", served, mcprule.UnsupportedProtocolVersion, "Unsupported protocol version '2025-03-26'", served, "2025-03-26"},
 		{"_meta version narrowed out", "2026-07-28", true, "tools/list", "2026-07-28", []string{"2025-11-25"}, mcprule.UnsupportedProtocolVersion, "Unsupported protocol version '2026-07-28'", []string{"2025-11-25"}, "2026-07-28"},
 		{"modern header without _meta", "", false, "tools/list", "2026-07-28", served, -32602, "Invalid params: required _meta field missing: io.modelcontextprotocol/protocolVersion", nil, ""},
 		{"modern header with an empty _meta version", "", true, "tools/list", "2026-07-28", served, -32602, "Invalid params: required _meta field missing: io.modelcontextprotocol/protocolVersion", nil, ""},

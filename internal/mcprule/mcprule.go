@@ -31,6 +31,10 @@ var (
 	Legacy = []string{"2025-11-25", "2025-06-18"}
 )
 
+// Headerless is the legacy revision from before the MCP-Protocol-Version header. It is served only when it is named,
+// and a request without the header is then one of it.
+const Headerless = "2025-03-26"
+
 // Era is the protocol era Decide assigns to one POST. The zero Era refuses, so an Era nobody set is never served.
 type Era int
 
@@ -63,14 +67,14 @@ const (
 	invalidParams  = -32602
 )
 
-// Served narrows the known versions, Modern then Legacy, to those listed in narrow, and never widens them: an entry
-// of narrow that is not a known version is dropped. An empty narrow serves every known version; a narrow with no
-// known entry serves none.
+// Served narrows the known versions, Modern then Legacy, to those listed in narrow, newest first, and never widens
+// them: an entry of narrow that is not a known version is dropped. An empty narrow serves Modern and Legacy, without
+// Headerless; a narrow with no known entry serves none.
 func Served(narrow []string) []string {
-	known := slices.Concat(Modern, Legacy)
 	if len(narrow) == 0 {
-		return known
+		return slices.Concat(Modern, Legacy)
 	}
+	known := slices.Concat(Modern, Legacy, []string{Headerless})
 	served := make([]string, 0, len(known))
 	for _, version := range known {
 		if slices.Contains(narrow, version) {
@@ -83,12 +87,13 @@ func Served(narrow []string) []string {
 // Decide assigns a POST its era from the protocol version in its _meta (metaVersion, when hasMeta), its method and
 // its MCP-Protocol-Version header, against the served versions. The first rule that matches wins:
 //
-//  1. A _meta version is modern: the header must equal it byte for byte, else HeaderMismatch; it must be served and
-//     modern, else UnsupportedProtocolVersion.
+//  1. A _meta version must equal the header byte for byte, else HeaderMismatch, and be served, else
+//     UnsupportedProtocolVersion. A modern one is modern; a legacy one says no more than the header does.
 //  2. The method initialize is legacy initialize when a legacy version is served, else UnsupportedProtocolVersion.
 //  3. A header naming a served legacy version is legacy.
 //  4. A header naming a served modern version, without a _meta version, is -32602: the _meta field is required.
-//  5. Any other header is UnsupportedProtocolVersion; no header is HeaderMismatch.
+//  5. Any other header is UnsupportedProtocolVersion; no header is legacy when Headerless is served, else
+//     HeaderMismatch.
 //
 // A refused POST gets EraRefused and a Verdict with Status 400; an accepted one gets its era and the zero Verdict.
 func Decide(metaVersion string, hasMeta bool, method, headerVersion string, served []string) (Era, Verdict) {
@@ -99,18 +104,20 @@ func Decide(metaVersion string, hasMeta bool, method, headerVersion string, serv
 		if headerVersion != metaVersion {
 			return EraRefused, mismatch(versionHeader, headerVersion, metaVersion)
 		}
-		if !slices.Contains(served, metaVersion) || !slices.Contains(Modern, metaVersion) {
+		if slices.Contains(served, metaVersion) && slices.Contains(Modern, metaVersion) {
+			return EraModern, Verdict{}
+		}
+		if !slices.Contains(served, metaVersion) || !legacy(metaVersion) {
 			return EraRefused, unsupported(metaVersion, served)
 		}
-		return EraModern, Verdict{}
 	}
 	if method == "initialize" {
-		if !slices.ContainsFunc(served, func(v string) bool { return slices.Contains(Legacy, v) }) {
+		if !slices.ContainsFunc(served, legacy) {
 			return EraRefused, unsupported("", served)
 		}
 		return EraLegacyInit, Verdict{}
 	}
-	if slices.Contains(served, headerVersion) && slices.Contains(Legacy, headerVersion) {
+	if slices.Contains(served, headerVersion) && legacy(headerVersion) {
 		return EraLegacy, Verdict{}
 	}
 	if slices.Contains(served, headerVersion) && slices.Contains(Modern, headerVersion) {
@@ -120,7 +127,24 @@ func Decide(metaVersion string, hasMeta bool, method, headerVersion string, serv
 	if headerVersion != "" {
 		return EraRefused, unsupported(headerVersion, served)
 	}
+	if slices.Contains(served, Headerless) {
+		return EraLegacy, Verdict{}
+	}
 	return EraRefused, missing(versionHeader)
+}
+
+func legacy(version string) bool { return version == Headerless || slices.Contains(Legacy, version) }
+
+// Negotiate is the version initialize answers a client that asked for requested: that one when it is a served legacy
+// version, else the newest served legacy version, "" when none is served.
+func Negotiate(requested string, served []string) string {
+	if legacy(requested) && slices.Contains(served, requested) {
+		return requested
+	}
+	if i := slices.IndexFunc(served, legacy); i >= 0 {
+		return served[i]
+	}
+	return ""
 }
 
 // CheckHeaders decides whether a modern request's Mcp-Method header (hdrMethod) equals its body's method, and, when

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // The standard JSON-RPC 2.0 error codes.
@@ -67,7 +68,7 @@ func (id ID) String() string { return id.raw }
 
 // Message is one decoded JSON-RPC message. A request has a Method and an ID; a notification a Method and the zero
 // ID; a response only its ID, when it was a string or an integer. Params is the raw params object, or nil when
-// absent; it does not alias the decoded bytes.
+// absent or null; it does not alias the decoded bytes.
 type Message struct {
 	Kind   Kind
 	ID     ID
@@ -87,15 +88,15 @@ func (e *Error) Error() string {
 	return "jsonrpc: " + strconv.Itoa(e.Code) + " " + e.Message
 }
 
-// Decode decodes one message, the whole of b. It returns ParseError when b is not one JSON value; InvalidRequest when
+// Decode decodes one message, the whole of b. It returns ParseError when b is not one JSON value in UTF-8; InvalidRequest when
 // b is a batch (an array, empty or not), is not an object, its jsonrpc member is not "2.0", its method is absent or
 // not a string while it has neither result nor error, or its id is null, fractional, outside int64, an object or an
-// array; and InvalidParams when params is present and not an object. On an InvalidParams error the Message still
-// carries the kind, id and method, so that the caller can answer the request; on every other error it is zero, and
-// the caller answers with an absent id. A message with a result or an error member decodes as a Response without
-// further checks. Decode does not panic on any input.
+// array; and InvalidParams when params is neither an object nor null (some clients write null for no params). On an
+// InvalidParams error the Message still carries the kind, id and method, so that the caller can answer the request;
+// on every other error it is zero, and the caller answers with an absent id. A message with a result or an error
+// member decodes as a Response without further checks. Decode does not panic on any input.
 func Decode(b []byte) (Message, *Error) {
-	if !json.Valid(b) {
+	if !utf8.Valid(b) || !json.Valid(b) {
 		return Message{}, &Error{Code: ParseError, Message: "parse error"}
 	}
 	switch bytes.TrimLeft(b, " \t\r\n")[0] {
@@ -131,7 +132,7 @@ func Decode(b []byte) (Message, *Error) {
 		}
 		m.Kind, m.ID = Request, id
 	}
-	if raw, ok := members["params"]; ok {
+	if raw, ok := members["params"]; ok && string(raw) != "null" {
 		if !startsWith(raw, '{') {
 			return m, &Error{Code: InvalidParams, Message: "params must be an object"}
 		}
