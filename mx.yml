@@ -304,6 +304,32 @@ jobs:
     env: {GOWORK: "off"}
     worker: go
     requires: {load: heavy}
+  # The example service is not released: it requires the last published release, and moves after the next is published.
+  mod-examples-bookmarks:
+    argv: [go, -C, examples/bookmarks, test, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  lint-examples-bookmarks:
+    argv: [sh, -c, "cd examples/bookmarks && exec golangci-lint run ./..."]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  vet-examples-bookmarks:
+    argv: [go, -C, examples/bookmarks, vet, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  race-examples-bookmarks:
+    argv: [go, -C, examples/bookmarks, test, -race, ./...]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
+  tidy-examples-bookmarks:
+    argv: [go, -C, examples/bookmarks, mod, tidy, -diff]
+    env: {GOWORK: "off"}
+    worker: go
+    requires: {load: heavy}
   # The root's opt-ins, selected by test name. optin-off checks the default path with none of them in use: the import
   # rule, the allocation guards with no observer, and the error handlers unchanged.
   optin-off:
@@ -360,6 +386,10 @@ workflows:
       - {id: vet-middleware-echootel, job: vet-middleware-echootel, needs: [lint-middleware-echootel]}
       - {id: race-middleware-echootel, job: race-middleware-echootel, needs: [vet-middleware-echootel]}
       - {id: tidy-middleware-echootel, job: tidy-middleware-echootel}
+      - {id: lint-examples-bookmarks, job: lint-examples-bookmarks}
+      - {id: vet-examples-bookmarks, job: vet-examples-bookmarks, needs: [lint-examples-bookmarks]}
+      - {id: race-examples-bookmarks, job: race-examples-bookmarks, needs: [vet-examples-bookmarks]}
+      - {id: tidy-examples-bookmarks, job: tidy-examples-bookmarks}
   modules:
     steps:
       - {id: root, job: mod-root}
@@ -382,6 +412,7 @@ workflows:
       - {id: middleware-echojwt, job: mod-middleware-echojwt}
       - {id: middleware-echoprometheus, job: mod-middleware-echoprometheus}
       - {id: middleware-echootel, job: mod-middleware-echootel}
+      - {id: examples-bookmarks, job: mod-examples-bookmarks}
   optin:
     steps:
       - {id: off, job: optin-off}

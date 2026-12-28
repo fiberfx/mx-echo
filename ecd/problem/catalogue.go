@@ -19,14 +19,18 @@ var iana = map[string]string{
 	"temporary_reduced_capacity": "https://iana.org/assignments/http-problem-types#temporary-reduced-capacity",
 }
 
+// typeBase is where the types of ECD live. A client may compare a type, so it stays for good: it is on the host of the
+// module path, which no release of MX Echo can do without. PROBLEMS.md describes each type.
+const typeBase = "https://code.jonnify.com/mx-echo/problems/"
+
 // typeFor returns the problem type URI of a catalogue code: the IANA URI for
-// the two registered codes, otherwise the echo.jonnify.com URI whose last
+// the two registered codes, otherwise the URI under typeBase whose last
 // segment is the code with each underscore replaced by a hyphen.
 func typeFor(code string) string {
 	if u, ok := iana[code]; ok {
 		return u
 	}
-	return "https://echo.jonnify.com/ecd/problems/" + strings.ReplaceAll(code, "_", "-")
+	return typeBase + strings.ReplaceAll(code, "_", "-")
 }
 
 // catalogue holds the 46 built-in codes, one entry per line. English titles

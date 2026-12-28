@@ -4,7 +4,7 @@ The MX Echo v7 root module has three ECD packages. The `ecd/` directory itself h
 
 | Package | Use |
 | --- | --- |
-| [`ecd/problem`](problem/doc.go) | Describe application errors with the ECD problem catalogue. |
+| [`ecd/problem`](problem/doc.go) | Describe application errors with the ECD [problem catalogue](problem/PROBLEMS.md). |
 | [`ecd/problem/echoadapter`](problem/echoadapter/doc.go) | Turn those problems into Echo responses. |
 | [`ecd/redact`](redact/redact.go) | Choose which fields remain readable and verify stored digests after key rotation. |
 
@@ -33,16 +33,15 @@ Keep request URI sanitization and credential masking separate from this storage 
 ## The one table of import paths
 
 `ecd/paths.tsv` is tab separated, with a header and one row for each of the 32 import paths that the ECD documentation
-(M) uses:
+uses, planned packages included:
 
 | Column | Meaning |
 |---|---|
-| `m_path` | the path M writes, `echo.jonnify.com/ecd/<pkg>` (a path no module provides) |
 | `path` | the import path to use in this repository |
 | `module` | the Go module that holds the package |
 | `folder` | the folder of the package, relative to the repository root |
 
-Rows are sorted by `m_path`. `quota/redisstore` is named `quota/valkeystore` here.
+Rows are sorted by `folder`. The Valkey store was `redisstore` in an earlier design; it is `quota/valkeystore`.
 
 ## The module rule
 

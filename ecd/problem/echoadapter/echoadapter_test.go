@@ -96,7 +96,7 @@ func mustNew(t *testing.T, code, detail string) *problem.Error {
 }
 
 func TestApplicationCodes(t *testing.T) {
-	const base = "https://echo.jonnify.com/ecd/problems/"
+	const base = "https://code.jonnify.com/mx-echo/problems/"
 	cases := []struct {
 		code, slug, title string
 		status            int
@@ -136,7 +136,7 @@ func TestApplicationCodes(t *testing.T) {
 		route(e, "/detail", nil, mustNew(t, "forbidden", "no <way> & \"so\""))
 		got := serve(e, http.MethodGet, "/detail").Body.String()
 		bs := string(rune(92))
-		want := `{"type":"https://echo.jonnify.com/ecd/problems/forbidden","title":"Forbidden","status":403,"detail":"no ` + bs + `u003cway` + bs + `u003e ` + bs + `u0026 ` + bs + `"so` + bs + `"","code":"forbidden"}` + "\n"
+		want := `{"type":"https://code.jonnify.com/mx-echo/problems/forbidden","title":"Forbidden","status":403,"detail":"no ` + bs + `u003cway` + bs + `u003e ` + bs + `u0026 ` + bs + `"so` + bs + `"","code":"forbidden"}` + "\n"
 		if got != want {
 			t.Errorf("body %q, want %q", got, want)
 		}
