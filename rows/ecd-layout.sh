@@ -16,10 +16,10 @@
 # Rows, each "ROW PASS|FAIL|KILLED|SURVIVED|CNM <id> <name> (<s>s)"; a plant is KILLED when its fault turns its row red,
 # SURVIVED (bad) otherwise:
 #   A12-01  good       ecd/paths.tsv: the header and 32 rows, paths unique, module and folder agree with path (root rows at
-#                      .../v7/ecd/<pkg>, nested rows at .../ecd/<folder>/v7), the set of m_path equals M's distinct
-#                      echo.jonnify.com/ecd/ imports; and table and tree agree: every Go package folder under ecd/ has a
+#                      .../v7/ecd/<pkg>, nested rows at .../ecd/<folder>/v7), the set of paths equals M's distinct
+#                      ECD imports; and table and tree agree: every Go package folder under ecd/ has a
 #                      row, and the module go list reports for a row's folder is the row's module
-#                                                          plant A12-01p: a copy without the redisstore row
+#                                                          plant A12-01p: a copy without the valkeystore row
 #   A12-02  good       a scratch nested module at ecd/audit/auditpg/, made from its table row, builds with the relative
 #                      replace; rows/lockstep.sh lists it; module-jobs fails naming it until its five jobs exist, then passes
 #                                                          plant A12-02p: the replace changed to ../..
@@ -30,7 +30,7 @@
 #                      © 2026 Jonnify, none holds the LabStack licence reference, and ecd/LICENSE is the MIT notice of Jonnify
 #                                                          plant A12-04p: one file with the LabStack header
 #                                                          plant A12-04q: one file without its copyright line
-#   A12-05  violating  a scratch consumer of echo.jonnify.com/ecd/quota fails to build and names that path; a consumer of the
+#   A12-05  violating  a scratch consumer of .../v7/ecd/quota/redisstore, a path no package has, fails to build and names it; a consumer of the
 #                      tree's root ECD package builds and its go mod graph names none of the five families
 #                                                          plant A12-05p: a copy whose root test imports a scratch nested
 #                                                          module that requires pgx: the graph check names pgx
@@ -52,7 +52,6 @@ export GOWORK=off GOPROXY=${GOPROXY:-off} GOSUMDB=off GOTOOLCHAIN=local GOFLAGS=
 for t in go tar awk sed; do command -v $t >/dev/null 2>&1 || { echo "STOP: no $t on PATH"; exit 2; }; done
 case $SRC in head | worktree) command -v git >/dev/null 2>&1 || { echo "STOP: no git on PATH for ECD_LAYOUT_SRC=$SRC"; exit 2; } ;; dir) ;; *) echo "STOP: ECD_LAYOUT_SRC is head, worktree or dir, not $SRC"; exit 2 ;; esac
 ROOT=code.jonnify.com/mx-echo/v7
-MP=echo.jonnify.com/ecd/
 FAMILIES="github.com/jackc/pgx github.com/valkey-io/valkey-go go.opentelemetry.io/otel github.com/prometheus/client_golang github.com/modelcontextprotocol/go-sdk"
 MIT='// SPDX-License-Identifier: MIT'
 COPYRIGHT='// SPDX-FileCopyrightText: © 2026 Jonnify'
@@ -97,41 +96,33 @@ modsums() { (cd "$1" && find . -type f \( -name go.mod -o -name go.sum \) | LC_A
 checktable() {
 	t=$1/ecd/paths.tsv
 	[ -f "$t" ] || { echo "table: $t does not exist"; return 1; }
-	LC_ALL=C awk -F'\t' -v root="$ROOT" -v mp="$MP" '
+	LC_ALL=C awk -F'\t' -v root="$ROOT" '
 	function bad(m) { print "table: " m; nbad++ }
 	NR == 1 {
-		if ($0 != "m_path\tpath\tmodule\tfolder") bad("the header is not m_path, path, module, folder (tab separated)")
+		if ($0 != "path\tmodule\tfolder") bad("the header is not path, module, folder (tab separated)")
 		next
 	}
 	{
 		rows++
-		if (NF != 4) { bad("line " NR " has " NF " columns, not 4"); next }
-		m = $1; p = $2; mod = $3; f = $4
-		if (index(m, mp) != 1) { bad(m ": m_path does not start with " mp); next }
-		rest = substr(m, length(mp) + 1)
-		if (m < prev) bad(m ": rows are not sorted by m_path (after " prev ")")
-		prev = m
-		if (m in seenm) bad(m ": m_path appears twice"); seenm[m] = 1
-		if (p in seenp) bad(p ": path appears twice (" m ")"); seenp[p] = 1
-		last = rest; sub(/.*\//, "", last)
-		plast = f; sub(/.*\//, "", plast)
+		if (NF != 3) { bad("line " NR " has " NF " columns, not 3"); next }
+		p = $1; mod = $2; f = $3
+		if (index(f, "ecd/") != 1) { bad(p ": folder " f " is not below ecd/"); next }
+		if (f <= prev) bad(p ": rows are not sorted by folder, or " f " appears twice (after " prev ")")
+		prev = f
+		if (p in seenp) bad(p ": path appears twice"); seenp[p] = 1
 		if (mod == root) {
 			nroot++
-			if (p != root "/ecd/" rest) bad(m ": root row path is " p ", want " root "/ecd/" rest)
-			if (f != "ecd/" rest) bad(m ": root row folder is " f ", want ecd/" rest)
+			if (p != root "/" f) bad(p ": root row path is not " root "/" f)
 		} else {
 			nnest++; mods[mod] = 1
 			x = mod
-			if (x !~ /^code\.jonnify\.com\/mx-echo\/ecd\/.+\/v7$/) { bad(m ": nested module " mod " is not code.jonnify.com/mx-echo/ecd/<folder>/v7"); next }
+			if (x !~ /^code\.jonnify\.com\/mx-echo\/ecd\/.+\/v7$/) { bad(p ": nested module " mod " is not code.jonnify.com/mx-echo/ecd/<folder>/v7"); next }
 			sub(/^code\.jonnify\.com\/mx-echo\//, "", x); sub(/\/v7$/, "", x)
 			if (p == mod) want = x
 			else if (index(p, mod "/") == 1) want = x substr(p, length(mod) + 1)
-			else { bad(m ": nested path " p " is not its module " mod " or a package of it"); next }
-			if (f != want) bad(m ": nested row folder is " f ", want " want)
-			if (p != mod && substr(p, length(mod) + 2) != substr(f, length(x) + 2)) bad(m ": sub-package of " p " does not match folder " f)
+			else { bad(p ": nested path is not its module " mod " or a package of it"); next }
+			if (f != want) bad(p ": nested row folder is " f ", want " want)
 		}
-		if (plast != last && rest != "quota/redisstore") bad(m ": the last element of folder is " plast ", not " last " (only quota/redisstore is renamed, to valkeystore)")
-		if (rest == "quota/redisstore" && plast != "valkeystore") bad(m ": the Valkey ruling names it valkeystore, the folder ends in " plast)
 	}
 	END {
 		for (k in mods) nmods++
@@ -141,13 +132,13 @@ checktable() {
 		exit nbad > 0
 	}' "$t"
 	r=$?
-	# the set of m_path equals the set of imports of M's examples
+	# the set of paths equals the set of imports of M's examples
 	if [ -z "$2" ] || [ ! -d "$2/examples" ]; then
 		echo "table: M is absent ($2/examples): the table is not compared with M's imports"
 		[ $r = 0 ] && return 3
 		return 1
 	fi
-	grep -rhE '^[[:space:]]*(import[[:space:]]+)?([A-Za-z_.][A-Za-z0-9_]*[[:space:]]+)?"echo\.jonnify\.com/ecd/[^"]*"[[:space:]]*(//.*)?$' --include='*.go' "$2/examples" |
+	grep -rhE '^[[:space:]]*(import[[:space:]]+)?([A-Za-z_.][A-Za-z0-9_]*[[:space:]]+)?"code\.jonnify\.com/mx-echo/(v7/)?ecd/[^"]*"[[:space:]]*(//.*)?$' --include='*.go' "$2/examples" |
 		sed -E 's/^[^"]*"([^"]*)".*/\1/' | LC_ALL=C sort -u >"$S/m.set"
 	awk -F'\t' 'NR > 1 { print $1 }' "$t" | LC_ALL=C sort -u >"$S/t.set"
 	[ -s "$S/m.set" ] || { echo "table: no ECD import found in $2/examples"; return 1; }
@@ -162,14 +153,14 @@ checktree() {
 	d=$1
 	rc=0
 	(cd "$d" && find ecd -type d \( -name testdata -o -name '_*' -o -name '.?*' \) -prune -o -name '*.go' -type f -print) | sed 's|/[^/]*$||' | LC_ALL=C sort -u >"$S/tree.folders"
-	awk -F'\t' 'NR > 1 { print $4 }' "$d/ecd/paths.tsv" | LC_ALL=C sort -u >"$S/table.folders"
+	awk -F'\t' 'NR > 1 { print $3 }' "$d/ecd/paths.tsv" | LC_ALL=C sort -u >"$S/table.folders"
 	for f in $(comm -23 "$S/tree.folders" "$S/table.folders"); do echo "tree: $f holds Go files and has no row in ecd/paths.tsv"; rc=1; done
 	k=0
-	while IFS="	" read -r m p mod f; do
+	while IFS="	" read -r p mod f; do
 		grep -qx "$f" "$S/tree.folders" || continue
 		k=$((k + 1))
 		got=$(go -C "$d/$f" list -e -f '{{if .Module}}{{.Module.Path}}{{end}}' . 2>/dev/null)
-		if [ "$got" != "$mod" ]; then echo "tree: $f is in module ${got:-(none)}, the row $m says $mod"; rc=1; fi
+		if [ "$got" != "$mod" ]; then echo "tree: $f is in module ${got:-(none)}, the row $p says $mod"; rc=1; fi
 	done <"$d/ecd/paths.tsv"
 	echo "tree: $(wc -l <"$S/tree.folders" | tr -d ' ') Go package folders under ecd/, $k of them checked against go list -m"
 	return $rc
@@ -192,7 +183,7 @@ graphfam() {
 #  3. the root's go mod graph names none of the five families
 rootimports() {
 	d=$1
-	awk -F'\t' -v root="$ROOT" 'NR > 1 && $3 != root { print $3 }' "$d/ecd/paths.tsv" | LC_ALL=C sort -u >"$S/nested.mods"
+	awk -F'\t' -v root="$ROOT" 'NR > 1 && $2 != root { print $2 }' "$d/ecd/paths.tsv" | LC_ALL=C sort -u >"$S/nested.mods"
 	[ -s "$S/nested.mods" ] || { echo "rootimports: no nested module in $d/ecd/paths.tsv"; return 2; }
 	(cd "$d" && go list -e -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./...) >"$S/imports.out" 2>"$S/imports.err" || { echo "rootimports: go list failed: $(head -n 3 "$S/imports.err" | tr '\n' ' ')"; return 2; }
 	[ -s "$S/imports.out" ] || { echo "rootimports: go list printed no package"; return 2; }
@@ -220,7 +211,7 @@ rootimports() {
 # with the MIT header imports the root's ecd/problem, so the replace matters; go.sum is the root's
 nested() {
 	d=$1 f=$2
-	mod=$(awk -F'\t' -v f="$f" 'NR > 1 && $4 == f { print $3; exit }' "$d/ecd/paths.tsv")
+	mod=$(awk -F'\t' -v f="$f" 'NR > 1 && $3 == f { print $2; exit }' "$d/ecd/paths.tsv")
 	[ -n "$mod" ] && [ "$mod" != "$ROOT" ] || { echo "nested: $f is no nested module row of the table"; return 1; }
 	up=$(printf '%s\n' "$f" | awk -F/ '{ for (i = 1; i <= NF; i++) printf "%s%s", (i > 1 ? "/" : ""), ".." }')
 	pkg=${f##*/}
@@ -286,21 +277,21 @@ elif [ $trc = 3 ]; then
 else
 	v=PASS
 fi
-row $v A12-01 "ecd/paths.tsv has the header and 32 rows, each path unique, module and folder agree with path, m_path equals M's ECD imports, and table and tree agree (table rc $trc, tree rc $rrc)" "$s"
+row $v A12-01 "ecd/paths.tsv has the header and 32 rows, each path unique, module and folder agree with path, the paths equal M's ECD imports, and table and tree agree (table rc $trc, tree rc $rrc)" "$s"
 
 s=$(date +%s)
 if [ $trc = 3 ] && [ ! -d "$MDOC/examples" ]; then
-	row CNM A12-01p "plant: a copy without the redisstore row names it, found by the comparison with M, and M is absent ($MDOC)" "$s"
+	row CNM A12-01p "plant: a copy without the valkeystore row names it, found by the comparison with M, and M is absent ($MDOC)" "$s"
 else
 	P=$S/p01
 	dup "$B" "$P"
-	awk -F'\t' '$1 != "echo.jonnify.com/ecd/quota/redisstore"' "$P/ecd/paths.tsv" >"$P/ecd/paths.tsv.new" && mv "$P/ecd/paths.tsv.new" "$P/ecd/paths.tsv"
+	awk -F'\t' '$3 != "ecd/quota/valkeystore"' "$P/ecd/paths.tsv" >"$P/ecd/paths.tsv.new" && mv "$P/ecd/paths.tsv.new" "$P/ecd/paths.tsv"
 	checktable "$P" "$MDOC" >"$S/a01p.t"
 	prc=$?
 	show "$S/a01p.t" 8
 	ok=0
-	[ $prc = 1 ] && grep -qF "echo.jonnify.com/ecd/quota/redisstore" "$S/a01p.t" && ok=1
-	row "$(plant $ok)" A12-01p "a copy without the redisstore row: the table check fails naming echo.jonnify.com/ecd/quota/redisstore (rc $prc)" "$s"
+	[ $prc = 1 ] && grep -qF "code.jonnify.com/mx-echo/ecd/quota/valkeystore/v7" "$S/a01p.t" && ok=1
+	row "$(plant $ok)" A12-01p "a copy without the valkeystore row: the table check fails naming it (rc $prc)" "$s"
 fi
 
 # ---- A12-02: a nested module made from its row ----------------------------------------------------------------------
@@ -432,7 +423,8 @@ consumer() {
 	printf 'package consumer\n\nimport _ "%s"\n' "$2" >"$1/consumer.go"
 }
 s=$(date +%s)
-consumer "$S/k1" "echo.jonnify.com/ecd/quota"
+old=$ROOT/ecd/quota/redisstore # renamed to quota/valkeystore, a module of its own: this path stays free
+consumer "$S/k1" "$old" "$B"
 go -C "$S/k1" build ./... >"$S/a05.old" 2>&1
 orc=$?
 show "$S/a05.old" 4
@@ -447,8 +439,8 @@ grc=$?
 show "$S/a05.graph" 4
 echo "    old path: build rc $orc; $good: build rc $nrc, graph rc $grc ($(go -C "$S/k2" mod graph 2>/dev/null | wc -l | tr -d ' ') edges)"
 ok=1
-[ $orc != 0 ] && grep -qF "echo.jonnify.com/ecd/quota" "$S/a05.old" && [ $nrc = 0 ] && [ $grc = 0 ] && ok=0
-row "$(verdict $ok)" A12-05 "a consumer of echo.jonnify.com/ecd/quota fails to build naming it (rc $orc); a consumer of $good builds (rc $nrc) and its go mod graph names none of the five families (rc $grc)" "$s"
+[ $orc != 0 ] && grep -qF "$old" "$S/a05.old" && [ $nrc = 0 ] && [ $grc = 0 ] && ok=0
+row "$(verdict $ok)" A12-05 "a consumer of $old fails to build naming it (rc $orc); a consumer of $good builds (rc $nrc) and its go mod graph names none of the five families (rc $grc)" "$s"
 
 # the plant: the root requires a scratch nested module (replace => ./ecd/audit/auditpg) that requires pgx v5.10.0, and a root
 # test imports it; the root's go mod graph then names pgx. pgx itself is a stand-in folder (_pgx, a go.mod only) that the

@@ -1,33 +1,33 @@
-m_path	path	module	folder
-echo.jonnify.com/ecd/admin	code.jonnify.com/mx-echo/v7/ecd/admin	code.jonnify.com/mx-echo/v7	ecd/admin
-echo.jonnify.com/ecd/admin/admintest	code.jonnify.com/mx-echo/v7/ecd/admin/admintest	code.jonnify.com/mx-echo/v7	ecd/admin/admintest
-echo.jonnify.com/ecd/audit	code.jonnify.com/mx-echo/v7/ecd/audit	code.jonnify.com/mx-echo/v7	ecd/audit
-echo.jonnify.com/ecd/audit/auditadmin	code.jonnify.com/mx-echo/v7/ecd/audit/auditadmin	code.jonnify.com/mx-echo/v7	ecd/audit/auditadmin
-echo.jonnify.com/ecd/audit/auditpg	code.jonnify.com/mx-echo/ecd/audit/auditpg/v7	code.jonnify.com/mx-echo/ecd/audit/auditpg/v7	ecd/audit/auditpg
-echo.jonnify.com/ecd/auth	code.jonnify.com/mx-echo/v7/ecd/auth	code.jonnify.com/mx-echo/v7	ecd/auth
-echo.jonnify.com/ecd/auth/authbind	code.jonnify.com/mx-echo/ecd/auth/authbind/v7	code.jonnify.com/mx-echo/ecd/auth/authbind/v7	ecd/auth/authbind
-echo.jonnify.com/ecd/execution	code.jonnify.com/mx-echo/v7/ecd/execution	code.jonnify.com/mx-echo/v7	ecd/execution
-echo.jonnify.com/ecd/execution/executionadmin	code.jonnify.com/mx-echo/v7/ecd/execution/executionadmin	code.jonnify.com/mx-echo/v7	ecd/execution/executionadmin
-echo.jonnify.com/ecd/execution/executiontest	code.jonnify.com/mx-echo/v7/ecd/execution/executiontest	code.jonnify.com/mx-echo/v7	ecd/execution/executiontest
-echo.jonnify.com/ecd/execution/pgstore	code.jonnify.com/mx-echo/ecd/execution/pgstore/v7	code.jonnify.com/mx-echo/ecd/execution/pgstore/v7	ecd/execution/pgstore
-echo.jonnify.com/ecd/openapi	code.jonnify.com/mx-echo/v7/ecd/openapi	code.jonnify.com/mx-echo/v7	ecd/openapi
-echo.jonnify.com/ecd/openapi/openapiadmin	code.jonnify.com/mx-echo/v7/ecd/openapi/openapiadmin	code.jonnify.com/mx-echo/v7	ecd/openapi/openapiadmin
-echo.jonnify.com/ecd/problem	code.jonnify.com/mx-echo/v7/ecd/problem	code.jonnify.com/mx-echo/v7	ecd/problem
-echo.jonnify.com/ecd/problem/echoadapter	code.jonnify.com/mx-echo/v7/ecd/problem/echoadapter	code.jonnify.com/mx-echo/v7	ecd/problem/echoadapter
-echo.jonnify.com/ecd/quota	code.jonnify.com/mx-echo/v7/ecd/quota	code.jonnify.com/mx-echo/v7	ecd/quota
-echo.jonnify.com/ecd/quota/quotaadmin	code.jonnify.com/mx-echo/v7/ecd/quota/quotaadmin	code.jonnify.com/mx-echo/v7	ecd/quota/quotaadmin
-echo.jonnify.com/ecd/quota/quotaclient	code.jonnify.com/mx-echo/v7/ecd/quota/quotaclient	code.jonnify.com/mx-echo/v7	ecd/quota/quotaclient
-echo.jonnify.com/ecd/quota/quotamcp	code.jonnify.com/mx-echo/ecd/quota/quotamcp/v7	code.jonnify.com/mx-echo/ecd/quota/quotamcp/v7	ecd/quota/quotamcp
-echo.jonnify.com/ecd/quota/quotamcp/mcpotel	code.jonnify.com/mx-echo/ecd/quota/quotamcp/mcpotel/v7	code.jonnify.com/mx-echo/ecd/quota/quotamcp/mcpotel/v7	ecd/quota/quotamcp/mcpotel
-echo.jonnify.com/ecd/quota/quotaotel	code.jonnify.com/mx-echo/ecd/quota/quotaotel/v7	code.jonnify.com/mx-echo/ecd/quota/quotaotel/v7	ecd/quota/quotaotel
-echo.jonnify.com/ecd/quota/quotaprom	code.jonnify.com/mx-echo/ecd/quota/quotaprom/v7	code.jonnify.com/mx-echo/ecd/quota/quotaprom/v7	ecd/quota/quotaprom
-echo.jonnify.com/ecd/quota/quotastripe	code.jonnify.com/mx-echo/ecd/quota/quotastripe/v7	code.jonnify.com/mx-echo/ecd/quota/quotastripe/v7	ecd/quota/quotastripe
-echo.jonnify.com/ecd/quota/quotastripe/stripeadmin	code.jonnify.com/mx-echo/ecd/quota/quotastripe/v7/stripeadmin	code.jonnify.com/mx-echo/ecd/quota/quotastripe/v7	ecd/quota/quotastripe/stripeadmin
-echo.jonnify.com/ecd/quota/redisstore	code.jonnify.com/mx-echo/ecd/quota/valkeystore/v7	code.jonnify.com/mx-echo/ecd/quota/valkeystore/v7	ecd/quota/valkeystore
-echo.jonnify.com/ecd/redact	code.jonnify.com/mx-echo/v7/ecd/redact	code.jonnify.com/mx-echo/v7	ecd/redact
-echo.jonnify.com/ecd/tenant	code.jonnify.com/mx-echo/v7/ecd/tenant	code.jonnify.com/mx-echo/v7	ecd/tenant
-echo.jonnify.com/ecd/tenant/tenanttest	code.jonnify.com/mx-echo/v7/ecd/tenant/tenanttest	code.jonnify.com/mx-echo/v7	ecd/tenant/tenanttest
-echo.jonnify.com/ecd/webhook	code.jonnify.com/mx-echo/v7/ecd/webhook	code.jonnify.com/mx-echo/v7	ecd/webhook
-echo.jonnify.com/ecd/webhook/webhookadmin	code.jonnify.com/mx-echo/v7/ecd/webhook/webhookadmin	code.jonnify.com/mx-echo/v7	ecd/webhook/webhookadmin
-echo.jonnify.com/ecd/webhook/webhookmem	code.jonnify.com/mx-echo/v7/ecd/webhook/webhookmem	code.jonnify.com/mx-echo/v7	ecd/webhook/webhookmem
-echo.jonnify.com/ecd/webhook/webhookpg	code.jonnify.com/mx-echo/ecd/webhook/webhookpg/v7	code.jonnify.com/mx-echo/ecd/webhook/webhookpg/v7	ecd/webhook/webhookpg
+path	module	folder
+code.jonnify.com/mx-echo/v7/ecd/admin	code.jonnify.com/mx-echo/v7	ecd/admin
+code.jonnify.com/mx-echo/v7/ecd/admin/admintest	code.jonnify.com/mx-echo/v7	ecd/admin/admintest
+code.jonnify.com/mx-echo/v7/ecd/audit	code.jonnify.com/mx-echo/v7	ecd/audit
+code.jonnify.com/mx-echo/v7/ecd/audit/auditadmin	code.jonnify.com/mx-echo/v7	ecd/audit/auditadmin
+code.jonnify.com/mx-echo/ecd/audit/auditpg/v7	code.jonnify.com/mx-echo/ecd/audit/auditpg/v7	ecd/audit/auditpg
+code.jonnify.com/mx-echo/v7/ecd/auth	code.jonnify.com/mx-echo/v7	ecd/auth
+code.jonnify.com/mx-echo/ecd/auth/authbind/v7	code.jonnify.com/mx-echo/ecd/auth/authbind/v7	ecd/auth/authbind
+code.jonnify.com/mx-echo/v7/ecd/execution	code.jonnify.com/mx-echo/v7	ecd/execution
+code.jonnify.com/mx-echo/v7/ecd/execution/executionadmin	code.jonnify.com/mx-echo/v7	ecd/execution/executionadmin
+code.jonnify.com/mx-echo/v7/ecd/execution/executiontest	code.jonnify.com/mx-echo/v7	ecd/execution/executiontest
+code.jonnify.com/mx-echo/ecd/execution/pgstore/v7	code.jonnify.com/mx-echo/ecd/execution/pgstore/v7	ecd/execution/pgstore
+code.jonnify.com/mx-echo/v7/ecd/openapi	code.jonnify.com/mx-echo/v7	ecd/openapi
+code.jonnify.com/mx-echo/v7/ecd/openapi/openapiadmin	code.jonnify.com/mx-echo/v7	ecd/openapi/openapiadmin
+code.jonnify.com/mx-echo/v7/ecd/problem	code.jonnify.com/mx-echo/v7	ecd/problem
+code.jonnify.com/mx-echo/v7/ecd/problem/echoadapter	code.jonnify.com/mx-echo/v7	ecd/problem/echoadapter
+code.jonnify.com/mx-echo/v7/ecd/quota	code.jonnify.com/mx-echo/v7	ecd/quota
+code.jonnify.com/mx-echo/v7/ecd/quota/quotaadmin	code.jonnify.com/mx-echo/v7	ecd/quota/quotaadmin
+code.jonnify.com/mx-echo/v7/ecd/quota/quotaclient	code.jonnify.com/mx-echo/v7	ecd/quota/quotaclient
+code.jonnify.com/mx-echo/ecd/quota/quotamcp/v7	code.jonnify.com/mx-echo/ecd/quota/quotamcp/v7	ecd/quota/quotamcp
+code.jonnify.com/mx-echo/ecd/quota/quotamcp/mcpotel/v7	code.jonnify.com/mx-echo/ecd/quota/quotamcp/mcpotel/v7	ecd/quota/quotamcp/mcpotel
+code.jonnify.com/mx-echo/ecd/quota/quotaotel/v7	code.jonnify.com/mx-echo/ecd/quota/quotaotel/v7	ecd/quota/quotaotel
+code.jonnify.com/mx-echo/ecd/quota/quotaprom/v7	code.jonnify.com/mx-echo/ecd/quota/quotaprom/v7	ecd/quota/quotaprom
+code.jonnify.com/mx-echo/ecd/quota/quotastripe/v7	code.jonnify.com/mx-echo/ecd/quota/quotastripe/v7	ecd/quota/quotastripe
+code.jonnify.com/mx-echo/ecd/quota/quotastripe/v7/stripeadmin	code.jonnify.com/mx-echo/ecd/quota/quotastripe/v7	ecd/quota/quotastripe/stripeadmin
+code.jonnify.com/mx-echo/ecd/quota/valkeystore/v7	code.jonnify.com/mx-echo/ecd/quota/valkeystore/v7	ecd/quota/valkeystore
+code.jonnify.com/mx-echo/v7/ecd/redact	code.jonnify.com/mx-echo/v7	ecd/redact
+code.jonnify.com/mx-echo/v7/ecd/tenant	code.jonnify.com/mx-echo/v7	ecd/tenant
+code.jonnify.com/mx-echo/v7/ecd/tenant/tenanttest	code.jonnify.com/mx-echo/v7	ecd/tenant/tenanttest
+code.jonnify.com/mx-echo/v7/ecd/webhook	code.jonnify.com/mx-echo/v7	ecd/webhook
+code.jonnify.com/mx-echo/v7/ecd/webhook/webhookadmin	code.jonnify.com/mx-echo/v7	ecd/webhook/webhookadmin
+code.jonnify.com/mx-echo/v7/ecd/webhook/webhookmem	code.jonnify.com/mx-echo/v7	ecd/webhook/webhookmem
+code.jonnify.com/mx-echo/ecd/webhook/webhookpg/v7	code.jonnify.com/mx-echo/ecd/webhook/webhookpg/v7	ecd/webhook/webhookpg

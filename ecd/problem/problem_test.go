@@ -19,7 +19,7 @@ type want struct {
 }
 
 const (
-	echoType = "https://echo.jonnify.com/ecd/problems/"
+	echoType = "https://code.jonnify.com/mx-echo/problems/"
 	ianaType = "https://iana.org/assignments/http-problem-types#"
 )
 
