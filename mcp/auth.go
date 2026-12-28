@@ -28,7 +28,8 @@ type Auth struct {
 	// Metadata is the address of the protected resource metadata (RFC 9728), where a client learns which server issues
 	// tokens for this one, such as "https://example.com/.well-known/oauth-protected-resource/mcp".
 	Metadata string
-	// Scopes are those a client is told to ask for when it signs in.
+	// Scopes are those a client is told to ask for when it signs in. The endpoint does not require them: a tool's Scopes
+	// do that.
 	Scopes []string
 	// MissingScopeToModel answers a call without the tool's scope with an error the model reads. When it is false the
 	// answer is 403 and names the scopes in WWW-Authenticate, so that the client can ask the person for them.
@@ -51,7 +52,7 @@ type Denied struct {
 	// Code is the error of RFC 6750: "invalid_token" for a token that is wrong or expired, "insufficient_scope" for one
 	// that can do too little, and empty for a request without one.
 	Code string
-	// Reason is shown to the client.
+	// Reason is shown to the client, 256 bytes of it at most.
 	Reason string
 }
 
@@ -123,7 +124,7 @@ func (a Auth) admit(r *http.Request, o *Observation) (context.Context, Grant, *r
 		denied = *at
 	} else if !errors.As(err, &denied) {
 		o.Err = err
-		answer := refuse(http.StatusInternalServerError, jsonrpc.ID{}, jsonrpc.InternalError, "internal error")
+		answer := refuse(http.StatusInternalServerError, jsonrpc.ID{}, jsonrpc.InternalError, internalError)
 		return ctx, nil, &answer
 	}
 	if denied.Status < 400 || denied.Status > 599 {
@@ -133,6 +134,9 @@ func (a Auth) admit(r *http.Request, o *Observation) (context.Context, Grant, *r
 		denied.Reason = http.StatusText(denied.Status)
 	}
 	answer := refuse(denied.Status, jsonrpc.ID{}, jsonrpc.InvalidRequest, denied.Reason)
+	if all := err.Error(); all != "" && all != answer.err.Message {
+		o.Err = err
+	}
 	if denied.Status == http.StatusUnauthorized || denied.Code != "" {
 		answer.challenge = a.challenge(denied.Code, a.Scopes)
 	}

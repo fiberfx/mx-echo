@@ -50,18 +50,25 @@ type Extractor func(c *echo.Context) (string, error)
 
 // IdentifyByNetwork is an [Extractor] that names a client by its network, from [echo.Context.RealIP]: an IPv4 address as
 // it is, and an IPv6 address by its /64. One IPv6 host usually holds a whole /64, so with its address alone it has a new
-// identifier, and a new limit, for each request.
+// identifier, and a new limit, for each request. An IPv4 address that a translator wrote into 64:ff9b::/96 (RFC 6052) is
+// that IPv4 address again. All IPv6 link-local addresses are one client.
 func IdentifyByNetwork(c *echo.Context) (string, error) {
 	ip := c.RealIP()
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
 		return ip, nil // no address, as from an IPExtractor that names clients in its own way
 	}
+	if translated.Contains(addr) {
+		b := addr.As16()
+		addr = netip.AddrFrom4([4]byte(b[12:]))
+	}
 	if addr = addr.Unmap(); addr.Is4() {
 		return addr.String(), nil
 	}
 	return netip.PrefixFrom(addr, 64).Masked().String(), nil
 }
+
+var translated = netip.MustParsePrefix("64:ff9b::/96")
 
 // ErrRateLimitExceeded denotes an error raised when rate limit is exceeded
 var ErrRateLimitExceeded = echo.NewHTTPError(http.StatusTooManyRequests, "rate limit exceeded")

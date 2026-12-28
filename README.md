@@ -260,8 +260,8 @@ func main() {
 
 - **Revisions.** The endpoint serves 2026-07-28, which has no handshake and no sessions, and 2025-11-25 and 2025-06-18, which begin with `initialize`. `Versions` narrows them or adds 2025-03-26. Every answer is one JSON object.
 - **Tools.** The first level of the arguments is checked against the schema before the tool runs: what is required, unknown names, types and enums. The tool gets the arguments as they were checked. A string answers as text, any other value as JSON, and `mcp.Result` holds pictures and several items.
-- **Errors.** The model reads an error made by `mcp.Errorf` and can try again. Of any other error it learns only that something failed; `Observe` or the log gets the text.
-- **Sign-in.** `Auth.Check` finds the caller by the token (`mcp.BearerToken`) and says which scopes it holds. A caller without a token gets 401, and one without a tool's scope 403, both with the `WWW-Authenticate` header from which a client starts the sign-in. The server that issues the tokens and the document at `Auth.Metadata` (RFC 9728) are yours.
+- **Errors.** The model reads an error made by `mcp.Errorf` and can try again. Of any other error it learns only that something failed; `Observe` gets the text, and without `Observe` the log does.
+- **Sign-in.** `Auth.Check` finds the caller by the token (`mcp.BearerToken`) and says which scopes it holds. `tools/list` shows every tool to every caller. A caller without a token gets 401, and one without a tool's scope 403, both with the `WWW-Authenticate` header from which a client starts the sign-in. The server that issues the tokens and the document at `Auth.Metadata` (RFC 9728) are yours.
 - **Pages and local servers.** A request from a page of another origin is 403 unless `Origins` lists it. A request that arrives on a loopback address must name this machine, a host of `Origins` or one of `Hosts`, so a page with a rebound DNS name does not reach a server on localhost. Behind a proxy on the same machine, put the public name in `Hosts`.
 - **A page that calls from another origin** also needs CORS: put `middleware.CORSWithConfig` in front with the same origins, the request headers `Authorization`, `Content-Type`, `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`, and `WWW-Authenticate` exposed.
 - **Clients that leave out metadata.** Revision 2026-07-28 wants its version, method and name in headers too, and a request without them is 400. `AllowMissingMetadata` accepts it, and `Observation.Missing` says what was missing. A header that disagrees with the body is always refused.
@@ -453,8 +453,8 @@ e.Use(middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 }))
 ```
 
-- `MaxVisitors` is how many clients the store remembers at most; 10,000 hold about 3 MB. When a new one comes and the store is full, the one seen longest ago is forgotten, and has a full bucket should it come back. Choose more than the clients you expect within `ExpiresIn`. Without it there is no limit, as before.
-- `middleware.IdentifyByNetwork` names an IPv6 client by its /64, which one host usually holds whole, and an IPv4 client by its address. It works with any store and takes the address from `c.RealIP()`, so behind a proxy set `Echo.IPExtractor` first, or all clients share the proxy's limit.
+- `MaxVisitors` is how many clients the store remembers at most; 10,000 hold about 3 MB. When a new one comes and the store is full, the one seen longest ago is forgotten, and has a full bucket should it come back. Choose more than the clients you expect within `ExpiresIn`: a client with more addresses than `MaxVisitors` that takes them in turn meets no limit at all, which matters for a strict limit such as one on sign-in attempts. Without it there is no limit, as before.
+- `middleware.IdentifyByNetwork` names an IPv6 client by its /64, which one host usually holds whole, and an IPv4 client by its address. An IPv4 address that a translator wrote into `64:ff9b::/96` counts as that IPv4 address. The extractor works with any store and takes the address from `c.RealIP()`, so behind a proxy set `Echo.IPExtractor` first, or all clients share the proxy's limit.
 
 ## Open the workspace
 

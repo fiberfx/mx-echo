@@ -78,8 +78,9 @@ type Config struct {
 	// MaxBody is the size of the largest request in bytes, 1 MiB when it is 0.
 	MaxBody int64
 	// Observe is called at the end of each request, to log and to count. The client may wait for it, so it should be
-	// quick. It is the only place that learns of an error the client was not told; without Observe an internal error
-	// goes to slog. A panic in a tool is left to the server, and that request is not observed.
+	// quick. It is the only place that learns of every error the client was not told; without Observe, slog gets those
+	// of which the client read no more than "internal error", unless the client had left. A panic in a tool is left to
+	// the server, and that request is not observed.
 	Observe func(ctx context.Context, o Observation)
 }
 
@@ -111,8 +112,8 @@ type Method struct {
 	// answer that holds its own "ttlMs" or "cacheScope" keeps it.
 	Cache *Cache
 	// Run answers with the fields of the result, to which the endpoint adds those that every result has; a "_meta" of
-	// its own must be a map[string]any. An error made by Errorf says that the parameters are wrong; any other is an
-	// internal error.
+	// its own must be a map[string]any. An error made by Errorf says that the parameters are wrong, in 256 bytes at
+	// most; any other is an internal error.
 	Run func(ctx context.Context, params json.RawMessage) (map[string]any, error)
 }
 
@@ -154,6 +155,8 @@ const (
 
 	defaultMaxBody = 1 << 20
 	maxEcho        = 256 // the longest text of an error, some of which repeats what the client sent
+
+	internalError = "internal error" // all that a client reads of an error that is not for it
 )
 
 // ownMethods are answered by the endpoint and cannot be a Method. cacheable are the others whose results always say
@@ -375,7 +378,7 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, err := answer.encode()
 	if err != nil {
 		o.Err = err
-		answer = refuse(http.StatusInternalServerError, answer.id, jsonrpc.InternalError, "internal error")
+		answer = refuse(http.StatusInternalServerError, answer.id, jsonrpc.InternalError, internalError)
 		body, _ = answer.encode() // a code and a text always encode
 	}
 	h := w.Header()
@@ -403,10 +406,7 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case e.config.Observe != nil:
 		e.config.Observe(ctx, o)
-	case o.Err != nil:
-		if _, _, ok := told(o.Err); ok {
-			return // the client knows what matters
-		}
+	case o.Err != nil && o.Reason == internalError && (r.Context().Err() == nil || !errors.Is(o.Err, context.Canceled)):
 		slog.ErrorContext(ctx, "mcp: internal error", "method", o.Method, "tool", o.Tool, "error", o.Err)
 	}
 }
@@ -726,15 +726,17 @@ func (e *Endpoint) run(ctx context.Context, grant Grant, m Method, q request, o 
 	}
 	if err != nil {
 		if said, rest, ok := told(err); ok {
-			o.Err = rest
 			answer := refuse(http.StatusOK, q.ID, jsonrpc.InvalidParams, said)
+			if o.Err = rest; answer.err.Message != said {
+				o.Err = err // it was cut
+			}
 			if uri := q.params["uri"]; q.Method == "resources/read" && uri != nil {
 				answer.err.Data, _ = json.Marshal(map[string]any{"uri": uri}) // it was JSON before
 			}
 			return answer
 		}
 		o.Err = err
-		return refuse(http.StatusOK, q.ID, jsonrpc.InternalError, "internal error")
+		return refuse(http.StatusOK, q.ID, jsonrpc.InternalError, internalError)
 	}
 	return reply{status: http.StatusOK, id: q.ID, result: e.complete(fields, m.Cache)}
 }

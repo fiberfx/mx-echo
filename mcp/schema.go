@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -26,8 +25,9 @@ type schema struct {
 
 type property struct {
 	types []string
-	enum  []any  // each as normal decodes it
-	words string // the enum, as its schema writes it
+	enum  []any             // each as normal decodes it
+	texts []json.RawMessage // each as the schema writes it
+	words string            // the texts in one line
 }
 
 // jsonTypes are the type names of JSON Schema, each with its article.
@@ -95,12 +95,11 @@ func readProperty(raw json.RawMessage) (property, error) {
 			}
 		}
 	}
-	var enum []json.RawMessage
-	if raw := fields["enum"]; raw != nil && json.Unmarshal(raw, &enum) != nil {
+	if raw := fields["enum"]; raw != nil && json.Unmarshal(raw, &p.texts) != nil {
 		return property{}, errors.New("its enum is not a list")
 	}
-	words := make([]string, len(enum))
-	for i, one := range enum {
+	words := make([]string, len(p.texts))
+	for i, one := range p.texts {
 		p.enum, words[i] = append(p.enum, normal(one)), string(one)
 	}
 	p.words = strings.Join(words, ", ")
@@ -123,7 +122,8 @@ func mirrors(raw json.RawMessage) bool {
 
 // check holds the arguments of a call to the first level of the schema. The error is for the model to read. A null
 // stands for an argument that was left out, as models write it, unless the property may be null: check deletes it, so
-// that the tool does not meet it. It also writes 3.0 as 3 where an integer belongs, which a Go int would refuse.
+// that the tool does not meet it. It writes 3.0 as 3 where an integer belongs, which a Go int would refuse, and a value
+// of an enum as the schema has it, so that the tool meets what was compared.
 func (s schema) check(arguments map[string]json.RawMessage) error {
 	var missing []string
 	for _, name := range s.required {
@@ -149,12 +149,14 @@ func (s schema) check(arguments map[string]json.RawMessage) error {
 			delete(arguments, name)
 			continue
 		}
-		if err := p.check(name, value); err != nil {
+		value, err := p.check(name, value)
+		if err != nil {
 			return err
 		}
 		if slices.Contains(p.types, "integer") {
-			arguments[name] = whole(value)
+			value, _ = whole(value)
 		}
+		arguments[name] = value
 	}
 	return nil
 }
@@ -181,23 +183,30 @@ func (p property) takesNull() bool {
 	return len(p.types) == 0 || slices.Contains(p.types, "null")
 }
 
-func (p property) check(name string, value json.RawMessage) error {
+// check returns the value as the tool gets it.
+func (p property) check(name string, value json.RawMessage) (json.RawMessage, error) {
 	if len(p.types) > 0 && !slices.ContainsFunc(p.types, func(kind string) bool { return isType(value, kind) }) {
 		words := make([]string, len(p.types))
 		for i, kind := range p.types {
 			words[i] = jsonTypes[kind]
 		}
-		return Errorf("argument %s must be %s", name, strings.Join(words, " or "))
+		return nil, Errorf("argument %s must be %s", name, strings.Join(words, " or "))
 	}
 	if len(p.enum) == 0 {
-		return nil
+		return value, nil
 	}
 	given := normal(value)
-	if !slices.ContainsFunc(p.enum, func(one any) bool { return reflect.DeepEqual(one, given) }) {
-		return Errorf("argument %s must be one of %s", name, p.words)
+	i := slices.IndexFunc(p.enum, func(one any) bool { return reflect.DeepEqual(one, given) })
+	if i < 0 {
+		return nil, Errorf("argument %s must be one of %s", name, p.words)
 	}
-	return nil
+	allowed, _ := whole(p.texts[i]) // an int takes 2 and not the 2.0 of a schema
+	return allowed, nil
 }
+
+// maxInteger is how many characters an integer has at most. The largest float64 has 309 digits, and a big.Int takes the
+// square of the length to read: a second for a million digits.
+const maxInteger = 400
 
 // isType reports whether value, which is valid JSON, is of a type of JSON Schema. A number without a fraction is an
 // integer however it is written.
@@ -215,20 +224,49 @@ func isType(value json.RawMessage, kind string) bool {
 		return kind == "null"
 	}
 	if kind == "integer" {
-		f, err := strconv.ParseFloat(string(value), 64)
-		return err == nil && f == math.Trunc(f)
+		_, ok := whole(value)
+		return ok && len(value) <= maxInteger
 	}
 	return kind == "number"
 }
 
-// whole writes a number without a fraction, such as 3.0 or 1e2, in digits alone. It leaves one that a float64 does not
-// hold exactly as it is, and so any other value.
-func whole(value json.RawMessage) json.RawMessage {
-	f, err := strconv.ParseFloat(string(value), 64)
-	if err != nil || f != math.Trunc(f) || math.Abs(f) >= 1<<53 {
-		return value
+// whole reports whether value is a number without a fraction, such as 3, 3.0 or 1e2, and writes it in digits alone when
+// 19 of them hold it, as they do any int64. It works on the digits: a float64 would round 4503599627370497.5. It returns
+// any other value as it is.
+func whole(value json.RawMessage) (json.RawMessage, bool) {
+	if value[0] != '-' && (value[0] < '0' || value[0] > '9') {
+		return value, false
 	}
-	return strconv.AppendInt(nil, int64(f), 10)
+	number, sign := string(value), ""
+	if number[0] == '-' {
+		number, sign = number[1:], "-"
+	}
+	mantissa, power := number, 0
+	if i := strings.IndexAny(number, "eE"); i >= 0 {
+		var err error
+		if power, err = strconv.Atoi(number[i+1:]); err != nil || power > 1<<30 || power < -1<<30 {
+			power = 1 << 30 // farther than the digits of any request reach
+			if number[i+1] == '-' {
+				power = -power
+			}
+		}
+		mantissa = number[:i]
+	}
+	left, right, _ := strings.Cut(mantissa, ".")
+	digits := strings.TrimLeft(left+right, "0")
+	power -= len(right)
+	power += len(digits)
+	digits = strings.TrimRight(digits, "0")
+	power -= len(digits)
+	switch {
+	case digits == "":
+		return json.RawMessage("0"), true
+	case power < 0:
+		return value, false
+	case len(digits)+power > 19:
+		return value, true
+	}
+	return json.RawMessage(sign + digits + strings.Repeat("0", power)), true
 }
 
 // normal decodes a value so that two ways to write one number, such as 2 and 2.0, compare equal.
@@ -243,7 +281,8 @@ func normal(raw json.RawMessage) any {
 func normalized(v any) any {
 	switch v := v.(type) {
 	case json.Number:
-		if n, err := strconv.ParseInt(string(whole(json.RawMessage(v))), 10, 64); err == nil {
+		digits, _ := whole(json.RawMessage(v))
+		if n, err := strconv.ParseInt(string(digits), 10, 64); err == nil {
 			return n
 		}
 		if f, err := v.Float64(); err == nil {

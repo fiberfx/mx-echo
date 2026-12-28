@@ -88,8 +88,9 @@ type Config struct {
 	ExpiresIn time.Duration
 	// MaxVisitors is how many visitors are remembered at most, so that a client that keeps changing its identifier
 	// cannot fill the memory. When a new one comes and the store is full, the one seen longest ago is forgotten: should
-	// it come back, it has a full bucket. Choose more than the clients you expect within ExpiresIn. It counts visitors
-	// and not bytes, so an extractor of your own should return a short identifier.
+	// it come back, it has a full bucket. Choose more than the clients you expect within ExpiresIn: a client with more
+	// identifiers than MaxVisitors that takes them in turn meets no limit at all. It counts visitors and not bytes, so
+	// an extractor of your own should return a short identifier.
 	// Zero or negative sets no limit.
 	MaxVisitors int
 }

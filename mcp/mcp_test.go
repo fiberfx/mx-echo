@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"code.jonnify.com/mx-echo/v7/mcp"
@@ -571,8 +573,8 @@ func TestAuth(t *testing.T) {
 		if strings.Contains(w.Body.String(), "10.0.0.7") {
 			t.Errorf("%s calls %s: the client reads %s", c.token, c.tool, w.Body)
 		}
-		if (seen.Err != nil) != (c.status == 500) {
-			t.Errorf("%s calls %s: observed the cause %v", c.token, c.tool, seen.Err)
+		if (seen.Err != nil) != (c.status == 500 || c.token == "stale") {
+			t.Errorf("%s calls %s: observed the cause %v, want one when the client is told less", c.token, c.tool, seen.Err)
 		}
 		if c.status == 200 {
 			wantResult(t, c.token+" calls "+c.tool, w, `{"content":[{"type":"text","text":"`+c.reason+`"}],"isError":false,`+common+`}`)
@@ -744,8 +746,8 @@ func TestArguments(t *testing.T) {
 			{Name: "closed", Run: run, Input: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["repo","n"],"properties":{
 				"repo":{"type":"string"},"n":{"type":"integer"},"ratio":{"type":"number"},"on":{"type":"boolean"},"tags":{"type":"array"},"at":{"type":"object"},
 				"maybe":{"type":["string","null"]},"sort":{"enum":["asc",2,{"a":[1]}]},"any":true,"free":{"description":"anything"}}}`)},
-			{Name: "open", Run: run, Input: json.RawMessage(`{"type":"object","properties":{"mode":{"enum":["read"]}}}`)},
-			{Name: "mode", Run: run, Input: json.RawMessage(`{"type":"object","properties":{"mode":{"type":"string","enum":["read"]}}}`)},
+			{Name: "open", Run: run, Input: json.RawMessage(`{"type":"object","properties":{"mode":{"enum":["read"]},"filter":{"enum":[{"by":{}},{"by":{"day":1}}]},"step":{"enum":[2.0,1e3]}}}`)},
+			{Name: "mode", Run: run, Input: json.RawMessage(`{"type":"object","properties":{"mode":{"type":"string","enum":["read"]},"id":{"type":["integer","string","boolean"]}}}`)},
 			{Name: "pattern", Run: run, Input: json.RawMessage(`{"type":"object","additionalProperties":false,"patternProperties":{"^x-":{}}}`)},
 			{Name: "nullable", Run: run, Input: json.RawMessage(`{"type":"object","required":["to"],"properties":{"to":{"type":["string","null"]},"mode":{"type":["string","null"],"enum":["on"]}}}`)},
 			{Name: "large", Run: run, Input: json.RawMessage(`{"type":"object","properties":{"id":{"enum":[9007199254740992]}}}`)},
@@ -756,15 +758,30 @@ func TestArguments(t *testing.T) {
 	for _, c := range []struct{ tool, arguments, want string }{
 		{"closed", `{"n":1,"repo":"a"}`, ""},
 		{"closed", `{"any":[1],"at":{},"free":null,"maybe":null,"n":1,"on":false,"ratio":1.5,"repo":"<&>","sort":"asc","tags":[]}`, ""},
-		{"closed", `{"repo":"a","n":1e3,"ratio":null,"on":null,"sort":{"a":[1.0]}}`, `{"n":1000,"repo":"a","sort":{"a":[1.0]}}`},
-		{"closed", `{"repo":"a","n":-3.0,"sort":2.0}`, `{"n":-3,"repo":"a","sort":2.0}`},
+		{"closed", `{"repo":"a","n":1e3,"ratio":null,"on":null,"sort":{"a":[1.0]}}`, `{"n":1000,"repo":"a","sort":{"a":[1]}}`},
+		{"closed", `{"repo":"a","n":-3.0,"sort":2.0}`, `{"n":-3,"repo":"a","sort":2}`},
+		{"closed", `{"repo":"a","n":1200E-2}`, `{"n":12,"repo":"a"}`},
+		{"closed", `{"repo":"a","n":0.5e+1}`, `{"n":5,"repo":"a"}`},
+		{"closed", `{"repo":"a","n":-0.0}`, `{"n":0,"repo":"a"}`},
+		{"closed", `{"repo":"a","n":0e99999999999999999999}`, `{"n":0,"repo":"a"}`},
+		{"closed", `{"repo":"a","n":9223372036854775807.0}`, `{"n":9223372036854775807,"repo":"a"}`},
+		{"closed", `{"repo":"a","n":-1e18}`, `{"n":-1000000000000000000,"repo":"a"}`},
+		{"closed", `{"n":1e19,"repo":"a"}`, ""}, // 20 digits
+		{"closed", `{"n":` + strings.Repeat("7", 400) + `,"repo":"a"}`, ""},
+		{"closed", `{"n":1e99999999999999999999,"repo":"a"}`, ""},
 		{"closed", `{"n":9007199254740993,"repo":"a"}`, ""},
 		{"closed", `{"n":1e300,"repo":"a"}`, ""},
 		{"nullable", `{"to":null}`, ""},
 		{"open", `{"other":1}`, ""},
 		{"open", `{"mode":"read"}`, ""},
 		{"open", `{"mode":"write","mode":"read"}`, `{"mode":"read"}`},
+		{"open", `{"filter":{"by":{"night":1},"by":{}}}`, `{"filter":{"by":{}}}`}, // a struct would keep night
+		{"open", `{"step":2}`, ""},                                                // not the 2.0 of the schema, which an int refuses
+		{"open", `{"step":1000.0}`, `{"step":1000}`},
 		{"mode", `{"mode":"write","mode":null}`, `{}`}, // a struct would keep write past the null
+		{"mode", `{"id":"1.0"}`, ""},
+		{"mode", `{"id":true}`, ""},
+		{"mode", `{"id":1.0}`, `{"id":1}`},
 		{"pattern", `{"x-a":1}`, ""},
 		{"large", `{"id":9007199254740992}`, ""},
 		{"none", `{}`, ""},
@@ -788,7 +805,11 @@ func TestArguments(t *testing.T) {
 		{"closed", `{"repo":5,"n":1}`, "argument repo must be a string"},
 		{"closed", `{"repo":"a","n":1.5}`, "argument n must be an integer"},
 		{"closed", `{"repo":"a","n":"1"}`, "argument n must be an integer"},
-		{"closed", `{"repo":"a","n":1e999}`, "argument n must be an integer"},
+		{"closed", `{"repo":"a","n":4503599627370497.5}`, "argument n must be an integer"}, // a float64 rounds both
+		{"closed", `{"repo":"a","n":0.99999999999999999999}`, "argument n must be an integer"},
+		{"closed", `{"repo":"a","n":10e-2}`, "argument n must be an integer"},
+		{"closed", `{"repo":"a","n":` + strings.Repeat("7", 401) + `}`, "argument n must be an integer"},
+		{"closed", `{"repo":"a","n":1e-99999999999999999999}`, "argument n must be an integer"},
 		{"closed", `{"repo":"a","n":1,"ratio":"x"}`, "argument ratio must be a number"},
 		{"closed", `{"repo":"a","n":1,"on":0}`, "argument on must be true or false"},
 		{"closed", `{"repo":"a","n":1,"tags":{}}`, "argument tags must be an array"},
@@ -834,6 +855,7 @@ func TestFunc(t *testing.T) {
 		At struct {
 			Line int `json:"line"`
 		} `json:"at"`
+		Seen map[string]int `json:"seen"`
 	}
 	run := mcp.Func(func(_ context.Context, in place) (int, error) { return in.At.Line, nil })
 	if out, err := run(t.Context(), json.RawMessage(`{"at":{"line":4}}`)); err != nil || out != 4 {
@@ -841,8 +863,11 @@ func TestFunc(t *testing.T) {
 	}
 	for arguments, want := range map[string]string{
 		`{"at":{"line":"4"}}`: "argument at.line does not fit: it is of the type string",
-		`[]`:                  "the arguments do not fit this tool",
-		`{`:                   "the arguments do not fit this tool",
+		// What the client wrote is repeated in part.
+		`{"at":{"line":` + strings.Repeat("7", 90) + `}}`:   "argument at.line does not fit: it is of the type number " + strings.Repeat("7", 57),
+		`{"seen":{"` + strings.Repeat("k", 90) + `":true}}`: "argument seen." + strings.Repeat("k", 59) + " does not fit: it is of the type bool",
+		`[]`: "the arguments do not fit this tool",
+		`{`:  "the arguments do not fit this tool",
 	} {
 		if _, err := run(t.Context(), json.RawMessage(arguments)); err == nil || err.Error() != want {
 			t.Errorf("Func of %s: %v, want %s", arguments, err, want)
@@ -1056,6 +1081,87 @@ func TestUnobserved(t *testing.T) {
 	ask(e, "tools/call", "greet", `"name":"greet","arguments":{"name":"crash"}`)
 	if got := log.String(); !strings.Contains(got, "level=ERROR") || !strings.Contains(got, "tool=greet") || !strings.Contains(got, "10.0.0.7") {
 		t.Errorf("the log has %q, want the failure of greet and its cause", got)
+	}
+}
+
+// TestUnobservedCauses holds that the log gets what the client was not told, and not what a client brings about.
+func TestUnobservedCauses(t *testing.T) {
+	var log strings.Builder
+	before := slog.Default()
+	defer slog.SetDefault(before)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	var fault error
+	e := endpoint(t, func(c *mcp.Config) {
+		c.Auth.Check = func(r *http.Request) (context.Context, mcp.Grant, error) { return r.Context(), nil, fault }
+		c.Tools = []mcp.Tool{
+			{Name: "wait", Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+				return nil, fmt.Errorf("db1: %w", ctx.Err())
+			}},
+			{Name: "stop", Run: func(context.Context, json.RawMessage) (any, error) { return nil, context.Canceled }},
+			{Name: "fail", Run: func(context.Context, json.RawMessage) (any, error) { return nil, errors.New("db1 is full") }},
+			{Name: "tell", Run: func(context.Context, json.RawMessage) (any, error) {
+				return nil, fmt.Errorf("db1: %w", mcp.Errorf("try later"))
+			}},
+		}
+	})
+	left, leave := context.WithCancel(t.Context())
+	leave()
+	for _, c := range []struct {
+		name, tool string
+		ctx        context.Context
+		body       io.Reader // instead of a call
+		fault      error
+		logged     string
+	}{
+		{"a client that left", "wait", left, nil, nil, ""},
+		{"a failure after the client left", "fail", left, nil, nil, "db1 is full"},
+		{"a tool that cancels its own work", "stop", t.Context(), nil, nil, "context canceled"},
+		{"a tool that runs out of time", "wait", expired(t), nil, nil, "db1: context deadline exceeded"},
+		{"an error for the model", "tell", t.Context(), nil, nil, ""},
+		{"a body that ends early", "", t.Context(), io.MultiReader(strings.NewReader("{"), iotest.ErrReader(io.ErrUnexpectedEOF)), nil, ""},
+		{"a refusal", "fail", t.Context(), nil, fmt.Errorf("db1: %w", mcp.Denied{Reason: "sign in"}), ""},
+		{"a Check that writes for a model", "fail", t.Context(), nil, fmt.Errorf("db1: %w", mcp.Errorf("try later")), "db1: try later"},
+	} {
+		log.Reset()
+		fault = c.fault
+		if c.body == nil {
+			c.body = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + c.tool + `"}}`)
+		}
+		r := httptest.NewRequestWithContext(c.ctx, http.MethodPost, "/mcp", c.body)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("MCP-Protocol-Version", "2025-11-25")
+		e.ServeHTTP(httptest.NewRecorder(), r)
+		if got := log.String(); (got != "") != (c.logged != "") || !strings.Contains(got, c.logged) {
+			t.Errorf("%s: the log has %q, want %q", c.name, got, c.logged)
+		}
+	}
+}
+
+func expired(t *testing.T) context.Context {
+	ctx, cancel := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	t.Cleanup(cancel)
+	return ctx
+}
+
+// TestCutText holds that whoever observes gets the whole of a text that the client reads in part.
+func TestCutText(t *testing.T) {
+	long := strings.Repeat("a", 300)
+	var seen mcp.Observation
+	e := endpoint(t, func(c *mcp.Config) {
+		c.Auth.Check = func(r *http.Request) (context.Context, mcp.Grant, error) {
+			if mcp.BearerToken(r) == "" {
+				return nil, nil, mcp.Denied{Reason: long}
+			}
+			return r.Context(), nil, nil
+		}
+		c.Observe = func(_ context.Context, o mcp.Observation) { seen = o }
+		c.Modern.Methods = []mcp.Method{{Name: "x/long", Run: func(context.Context, json.RawMessage) (map[string]any, error) { return nil, mcp.Errorf("%s", long) }}}
+	})
+	for _, header := range []string{"-", "Bearer x"} {
+		ask(e, "x/long", "", "", "Authorization", header)
+		if seen.Reason != long[:256] || seen.Err == nil || seen.Err.Error() != long {
+			t.Errorf("Authorization %s: observed the reason %q and the cause %v", header, seen.Reason, seen.Err)
+		}
 	}
 }
 

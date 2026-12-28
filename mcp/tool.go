@@ -26,11 +26,13 @@ type Tool struct {
 	// Input is the JSON Schema of the arguments, an object, as anything that encodes to it: what Object returns, or a
 	// json.RawMessage. A nil Input takes no arguments. The endpoint checks the first level before the tool runs: the
 	// required arguments, the names when additionalProperties is false, and each argument's type and enum. What lies
-	// deeper is the tool's to check. An argument that is null counts as left out, unless its type allows null.
+	// deeper is the tool's to check. An argument that is null counts as left out, unless its type allows null. An
+	// integer has 400 characters at most.
 	Input any
 	// Output is the JSON Schema of the result, or nil. The tool must keep to it: nothing here checks that it does.
 	Output any
-	// Scopes are those a caller needs, all of them. Auth.Check says who holds them.
+	// Scopes are those a caller needs, all of them. Auth.Check says who holds them. tools/list shows the tool to every
+	// caller, also to one who lacks them.
 	Scopes []string
 	// Hints say what a call may do. Without them a client must expect that it deletes things, and asks the person or
 	// refuses.
@@ -88,7 +90,7 @@ func Func[In, Out any](f func(ctx context.Context, in In) (Out, error)) func(con
 		var in In
 		if err := json.Unmarshal(arguments, &in); err != nil {
 			if kind, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && kind.Field != "" {
-				return nil, Errorf("argument %s does not fit: it is of the type %s", kind.Field, kind.Value)
+				return nil, Errorf("argument %s does not fit: it is of the type %s", clip(kind.Field, 64), clip(kind.Value, 64))
 			}
 			return nil, Errorf("the arguments do not fit this tool")
 		}
@@ -212,7 +214,7 @@ func result(out any, err error, modern bool, o *Observation) map[string]any {
 		full, err = resultOf(out)
 	}
 	if err != nil {
-		o.Failed, o.Reason = true, "internal error"
+		o.Failed, o.Reason = true, internalError
 		said, rest, ok := told(err)
 		if o.Err = rest; ok {
 			o.Reason = said
