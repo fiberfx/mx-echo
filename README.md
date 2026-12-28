@@ -4,23 +4,23 @@
 [![Go 1.27.4](https://img.shields.io/badge/go-1.27.4-00ADD8)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the fixes of v5.4.7 (since v6.0.0) and v5.5.0 (since v7.7.0). Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were, but for the changes that the [changelog](CHANGELOG.md) names.
+MX Echo is a Go HTTP framework derived from LabStack Echo v5.4.6, with the fixes of v5.4.7 (since v6.0.0) and v5.5.0 (since v7.7.1). Its router, middleware and request-test helpers ship together as one module, `code.jonnify.com/mx-echo/v7`. Beside the framework, the module holds standalone packages for typed binding, server lifecycle, route patterns, request outcomes, request names and observation. They use no Echo type, so any `http.Handler` can use them. A service that the fv supervisor holds can opt into the `fibervisor` package to state its attempt, name its requests in fv's terms and report how it stopped. Each feature added since v6.3.0 is opt-in: with none of them used, the request path and every default stay as they were, but for the changes that the [changelog](CHANGELOG.md) names.
 
-The minimum Go version is **1.27.4**. Build with 1.27.5 or later: it fixes security faults of the standard library that a server reaches. The latest release is **v7.7.0**.
+The minimum Go version is **1.27.4**. Build with 1.27.5 or later: it fixes security faults of the standard library that a server reaches. The latest release is **v7.7.1**.
 
 ## Install
 
 **HTTP.** The router and middleware need only the root module, `code.jonnify.com/mx-echo/v7`. It has no SQLite dependency. Run this command in the directory containing your application's `go.mod`.
 
 ```sh
-go get code.jonnify.com/mx-echo/v7@v7.7.0
+go get code.jonnify.com/mx-echo/v7@v7.7.1
 ```
 
 Add the imports from the HTTP example below, then run `go mod tidy` in your application.
 
 **Optional SQLite storage.** Import `code.jonnify.com/mx-echo/ownerstore/v7` from its own module. To try it from source, [add the store to your workspace](#develop-with-an-application).
 
-**In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.7.0`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
+**In-memory rate limiting.** The memory store is the separate module `code.jonnify.com/mx-echo/middleware/ratemem/v7` (`go get code.jonnify.com/mx-echo/middleware/ratemem/v7@v7.7.1`); then [choose a rate limiter store](#choose-a-rate-limiter-store). A custom store needs only the root module.
 
 Before each release, the offline release trial (`rows/trial-proxy.sh`) serves every module on a local Go proxy.
 
@@ -109,7 +109,7 @@ The separate `ownerstore` module uses `code.jonnify.com/mx-echo/v7/reqid` for it
 | `code.jonnify.com/mx-echo/v7/mcp` (since v7.6.0) | [Offer tools to a model over MCP](#offer-tools-to-a-model): a table of tools, sign-in and scopes, and the checks the protocol asks for, as an `http.Handler` |
 | `code.jonnify.com/mx-echo/v7/middleware` | HTTP middleware, including request logging, recovery, compression and the rate limiter with its store interfaces |
 | `code.jonnify.com/mx-echo/middleware/ratemem/v7` (separate module, since v7.1.0) | Keep a token bucket per identifier in this process using `golang.org/x/time/rate` |
-| `code.jonnify.com/mx-echo/middleware/echojwt/v7`, `echoprometheus/v7`, `echootel/v7` (separate modules, since v7.7.0) | [JWT, Prometheus and OpenTelemetry](#add-jwt-prometheus-or-opentelemetry) as middleware |
+| `code.jonnify.com/mx-echo/middleware/echojwt/v7`, `echoprometheus/v7`, `echootel/v7` (separate modules, since v7.7.1) | [JWT, Prometheus and OpenTelemetry](#add-jwt-prometheus-or-opentelemetry) as middleware |
 | `code.jonnify.com/mx-echo/v7/echotest` | Request contexts, response recorders and fixtures for handler tests |
 
 The root package imports none of `fibervisor`, `mcp`, `observe/stdhttp`, `service` and `site`, and reads no fv environment. A test holds that rule for every package the root imports.
@@ -272,7 +272,7 @@ The package does not stream: no progress messages, change notifications or quest
 
 ## Add JWT, Prometheus or OpenTelemetry
 
-Three modules (since v7.7.0) bring LabStack's add-ons to the types of MX Echo. LabStack's own take a `*echo.Context` of `github.com/labstack/echo/v5`, which is another type to Go, so they do not compile with MX Echo. The package names and their API are the same: change the import path and nothing else in the code.
+Three modules (since v7.7.1) bring LabStack's add-ons to the types of MX Echo. LabStack's own take a `*echo.Context` of `github.com/labstack/echo/v5`, which is another type to Go, so they do not compile with MX Echo. The package names and their API are the same: change the import path and nothing else in the code.
 
 | In place of | Import |
 | --- | --- |

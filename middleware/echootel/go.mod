@@ -3,7 +3,7 @@ module code.jonnify.com/mx-echo/middleware/echootel/v7
 go 1.27.4
 
 require (
-	code.jonnify.com/mx-echo/v7 v7.7.0
+	code.jonnify.com/mx-echo/v7 v7.7.1
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/contrib/propagators/b3 v1.48.0
 	go.opentelemetry.io/otel v1.48.0

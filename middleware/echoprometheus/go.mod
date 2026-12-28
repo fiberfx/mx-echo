@@ -3,7 +3,7 @@ module code.jonnify.com/mx-echo/middleware/echoprometheus/v7
 go 1.27.4
 
 require (
-	code.jonnify.com/mx-echo/v7 v7.7.0
+	code.jonnify.com/mx-echo/v7 v7.7.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.75.0
 	github.com/stretchr/testify v1.12.1

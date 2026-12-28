@@ -4,7 +4,7 @@
 
 The [ECD packages](ecd/README.md) that are planned, authentication and tenants first.
 
-## v7.7.0
+## v7.7.1
 
 The fixes of LabStack Echo v5.5.0, and JWT, Prometheus and OpenTelemetry as modules on the types of MX Echo: [echojwt](middleware/echojwt/), [echoprometheus](middleware/echoprometheus/) and [echootel](middleware/echootel/).
 
