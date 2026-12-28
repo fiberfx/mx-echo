@@ -11,21 +11,21 @@ import (
 )
 
 // envNames are the variables of fv's frame (fv's door.rs and main.rs) that a child must not take from base as they
-// are: first the three that place a leaf in the tree, and the one that names a descriptor the child is not given, then
+// are: first the three that place a leaf in the tree and the two for a channel the child is not given, then
 // the three that say where fv keeps its records.
-var envNames = [...]string{"TRACEPARENT", "FV_PATH", "FV_TRACE", callsEnv, "FV_STATE", "XDG_STATE_HOME", "HOME"}
+var envNames = [...]string{"TRACEPARENT", "FV_PATH", "FV_TRACE", callsEnv, callsMaxEnv, "FV_STATE", "XDG_STATE_HOME", "HOME"}
 
 // placeNames and stateNames are envNames' two halves.
 var (
-	placeNames = envNames[:4]
-	stateNames = envNames[4:]
+	placeNames = envNames[:5]
+	stateNames = envNames[5:]
 )
 
 // Env returns base for a child process that fv run records as a child of this attempt: TRACEPARENT naming the
 // attempt's node, FV_PATH and FV_TRACE as Read found them, and FV_STATE, XDG_STATE_HOME and HOME as this process
 // has them, so the child's records reach the same state. Entries of base with these names are replaced; the zero
-// Supervision removes TRACEPARENT, FV_PATH and FV_TRACE and adds nothing. FV_CALLS is always removed: the child is
-// not given the descriptor it names. base is not changed.
+// Supervision removes TRACEPARENT, FV_PATH and FV_TRACE and adds nothing. FV_CALLS and FV_CALLS_MAX are always
+// removed because the child gets no call channel. base is not changed.
 //
 // The other entries of base keep their order, and the new ones follow them. A state variable this process does
 // not have is removed from base and not added. The result is a new slice, whatever s is. A nil base is

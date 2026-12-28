@@ -9,8 +9,11 @@ import (
 	"sync"
 )
 
-// callsEnv is the variable in which fv names the descriptor of an attempt's call channel (fv's calls.rs).
-const callsEnv = "FV_CALLS"
+// fv names the descriptor of an attempt's call channel and the largest atomic write in bytes (fv's calls.rs).
+const (
+	callsEnv    = "FV_CALLS"
+	callsMaxEnv = "FV_CALLS_MAX"
+)
 
 // Calls returns the call channel fv gave this attempt, and true; else nil and false, and the service writes its lines
 // where it wrote them before. Under `fv run --calls lines`, or `calls: lines` on a service of a stack, fv records each

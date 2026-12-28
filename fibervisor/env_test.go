@@ -15,7 +15,7 @@ import (
 
 // childBase is a base a service gives Env: entries of its own, a stale entry for three of fv's names, an entry with
 // no '=', and the call channel fv named for the service itself.
-var childBase = []string{"PATH=/bin", "TRACEPARENT=" + staleParent, "A=1", "FV_PATH=" + fvRequest + "/run/a9", "NOEQ", "HOME=/old", "FV_CALLS=3"}
+var childBase = []string{"PATH=/bin", "TRACEPARENT=" + staleParent, "A=1", "FV_PATH=" + fvRequest + "/run/a9", "NOEQ", "HOME=/old", "FV_CALLS=3", "FV_CALLS_MAX=512"}
 
 // childState sets the state this process has for the rest of the test: FV_STATE and HOME set, XDG_STATE_HOME not,
 // and FV_CRASH set, which no child may inherit through Env.
@@ -28,6 +28,7 @@ func childState(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("FV_CRASH", "1")
+	t.Setenv("FV_CALLS_MAX", "4096")
 }
 
 // lookup returns the values env gives name, in order.
@@ -43,7 +44,7 @@ func lookup(env []string, name string) []string {
 
 // checkFrame returns an error unless env places a child as fv's frame says: TRACEPARENT once with traceparent,
 // FV_PATH once with path and FV_TRACE once with trace, each absent when its want is "", and neither FV_CRASH nor
-// FV_CALLS.
+// the call channel and its byte limit.
 func checkFrame(env []string, traceparent, path, trace string) error {
 	for _, v := range []struct{ name, want string }{{"TRACEPARENT", traceparent}, {"FV_PATH", path}, {"FV_TRACE", trace}} {
 		got := lookup(env, v.name)
@@ -54,7 +55,7 @@ func checkFrame(env []string, traceparent, path, trace string) error {
 			return fmt.Errorf("%s=%q, want [%q]", v.name, got, v.want)
 		}
 	}
-	for _, name := range []string{"FV_CRASH", "FV_CALLS"} {
+	for _, name := range []string{"FV_CRASH", "FV_CALLS", "FV_CALLS_MAX"} {
 		if got := lookup(env, name); len(got) != 0 {
 			return fmt.Errorf("%s=%q reached the child", name, got)
 		}
