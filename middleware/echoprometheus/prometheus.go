@@ -430,7 +430,6 @@ func RunPushGatewayGatherer(ctx context.Context, config PushGatewayConfig) error
 				}
 				continue
 			}
-			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10)) // so that the connection is used again
 			_ = res.Body.Close()
 			if res.StatusCode != http.StatusOK {
 				if hErr := config.ErrorHandler(echo.NewHTTPError(res.StatusCode, "post metrics request did not succeed")); hErr != nil {

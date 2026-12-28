@@ -281,15 +281,15 @@ Three modules (unreleased, in no release up to v7.6.0) bring LabStack's add-ons 
 | `github.com/labstack/echo-otel/v5` | `code.jonnify.com/mx-echo/middleware/echootel/v7` |
 
 ```go
-e.Use(echojwt.JWT(secret))                     // 401 without a valid token; the token is in the context as "user"
-e.Use(echoprometheus.NewMiddleware("myapp"))   // counts and times each request
-e.GET("/metrics", echoprometheus.NewHandler()) // serves what it counted
 e.Use(echootel.NewMiddleware("api.example.com")) // a span and the HTTP metrics of each request
+e.Use(echoprometheus.NewMiddleware("myapp"))     // counts and times each request, also a refused one
+e.GET("/metrics", echoprometheus.NewHandler())   // serves what it counted, without a token
+api := e.Group("/api", echojwt.JWT(secret))      // 401 without a valid token; the token is in the context as "user"
 ```
 
 What differs from LabStack's:
 
-- **`echojwt`** refuses an empty `[]byte` as a signing key when the middleware is made, as a secret that is not set gives. Anybody can sign a token with the empty key.
+- **`echojwt`** refuses an empty `[]byte` as a signing key, as a secret that is not set gives, also inside a `jwt.VerificationKeySet`: when the middleware is made, or, for a key from `KeyFunc`, when a token comes. Anybody can sign a token with the empty key. It also refuses a `TokenLookup` that names no known source, such as `cookies:token`, and `ErrorHandler` never gets a nil error.
 - **`echoprometheus`** goes on when the push gateway cannot be reached; LabStack's `RunPushGatewayGatherer` ends the process with a nil pointer then. It also closes each answer of the gateway.
 - **`echootel`** names itself in traces and metrics: the scope is `code.jonnify.com/mx-echo/middleware/echootel/v7` and the version that of MX Echo. A dashboard that selects LabStack's scope needs the new name.
 

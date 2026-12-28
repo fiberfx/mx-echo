@@ -269,12 +269,9 @@ func (config ProxyConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 		}
 	}
 
-	if config.Rewrite != nil {
-		if config.RegexRewrite == nil {
-			config.RegexRewrite = make(map[*regexp.Regexp]string)
-		}
-		maps.Copy(config.RegexRewrite, rewriteRulesRegex(config.Rewrite))
-	}
+	// a map of its own: the caller may give the same one to another middleware
+	rules := rewriteRulesRegex(config.Rewrite)
+	maps.Copy(rules, config.RegexRewrite)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) (err error) {
@@ -289,7 +286,7 @@ func (config ProxyConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 			if routed && hasDotSegment(req.URL.Path) {
 				return config.ErrorHandler(c, echo.ErrBadRequest)
 			}
-			if err := rewriteURL(config.RegexRewrite, req, routed); err != nil {
+			if err := rewriteURL(rules, req, routed); err != nil {
 				return config.ErrorHandler(c, err)
 			}
 

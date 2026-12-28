@@ -10,6 +10,7 @@ import (
 
 	"code.jonnify.com/mx-echo/middleware/echojwt/v7"
 	"code.jonnify.com/mx-echo/v7"
+	"code.jonnify.com/mx-echo/v7/middleware"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +22,9 @@ func TestEmptySigningKeyIsRefused(t *testing.T) {
 		"bytes":          {SigningKey: []byte("")},
 		"nil bytes":      {SigningKey: []byte(nil)},
 		"one of several": {SigningKeys: map[string]any{"a": []byte("secret"), "b": []byte("")}},
+		"in a set":       {SigningKey: jwt.VerificationKeySet{Keys: []jwt.VerificationKey{[]byte("secret"), []byte("")}}},
+		"set of a kid":   {SigningKeys: map[string]any{"a": jwt.VerificationKeySet{Keys: []jwt.VerificationKey{[]byte(nil)}}}},
+		"empty set":      {SigningKey: jwt.VerificationKeySet{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mw, err := config.ToMiddleware()
@@ -47,4 +51,84 @@ func TestTokenOfAnotherKeyIsRefused(t *testing.T) {
 		e.ServeHTTP(rec, req)
 		assert.Equal(t, want, rec.Code, "key %q", key)
 	}
+}
+
+// serve gives the status of one request to a handler that answers 204 behind the middleware.
+func serve(t *testing.T, config echojwt.Config, target, bearer string) int {
+	t.Helper()
+	mw, err := config.ToMiddleware()
+	require.NoError(t, err)
+	return serveWith(mw, target, bearer)
+}
+
+func serveWith(mw echo.MiddlewareFunc, target, bearer string) int {
+	e := echo.New()
+	e.Use(mw)
+	e.GET("/", func(c *echo.Context) error { return c.NoContent(http.StatusNoContent) })
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	if bearer != "" {
+		req.Header.Set(echo.HeaderAuthorization, "Bearer "+bearer)
+	}
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+func signed(t *testing.T, key string) string {
+	t.Helper()
+	token, err := jwt.New(jwt.SigningMethodHS256).SignedString([]byte(key))
+	require.NoError(t, err)
+	return token
+}
+
+func TestEmptyKeyOfKeyFuncIsRefused(t *testing.T) {
+	keys := func(k any) echojwt.Config {
+		return echojwt.Config{KeyFunc: func(*jwt.Token) (any, error) { return k, nil }}
+	}
+	set := jwt.VerificationKeySet{Keys: []jwt.VerificationKey{[]byte("secret"), []byte("")}}
+	assert.Equal(t, http.StatusUnauthorized, serve(t, keys([]byte("")), "/", signed(t, "")))
+	assert.Equal(t, http.StatusUnauthorized, serve(t, keys(set), "/", signed(t, "")))
+	assert.Equal(t, http.StatusNoContent, serve(t, keys([]byte("secret")), "/", signed(t, "secret")))
+}
+
+func TestKeySetTakesEachOfItsKeys(t *testing.T) {
+	config := echojwt.Config{SigningKey: jwt.VerificationKeySet{Keys: []jwt.VerificationKey{[]byte("new"), []byte("old")}}}
+	for key, want := range map[string]int{"new": http.StatusNoContent, "old": http.StatusNoContent, "other": http.StatusUnauthorized} {
+		assert.Equal(t, want, serve(t, config, "/", signed(t, key)), key)
+	}
+}
+
+func TestLookupWithoutAKnownSourceIsRefused(t *testing.T) {
+	mw, err := echojwt.Config{SigningKey: []byte("secret"), TokenLookup: "cookies:token"}.ToMiddleware()
+	assert.ErrorContains(t, err, "cookies:token")
+	assert.Nil(t, mw)
+}
+
+// An error handler that returns the error it gets must refuse, also when no extractor said why it found nothing.
+func TestErrorHandlerNeverGetsNil(t *testing.T) {
+	var got error
+	code := serve(t, echojwt.Config{
+		SigningKey: []byte("secret"),
+		TokenLookupFuncs: []middleware.ValuesExtractor{
+			func(*echo.Context) ([]string, middleware.ExtractorSource, error) { return nil, "", nil },
+		},
+		ErrorHandler:           func(_ *echo.Context, err error) error { got = err; return err },
+		ContinueOnIgnoredError: true,
+	}, "/", "")
+	assert.NotEqual(t, http.StatusNoContent, code)
+	assert.ErrorIs(t, got, echojwt.ErrJWTMissing)
+}
+
+func TestSharedTokenLookupFuncsStayApart(t *testing.T) {
+	funcs := make([]middleware.ValuesExtractor, 1, 4)
+	funcs[0] = func(*echo.Context) ([]string, middleware.ExtractorSource, error) { return nil, "", nil }
+	config := echojwt.Config{SigningKey: []byte("secret"), TokenLookupFuncs: funcs, TokenLookup: "header:Authorization:Bearer "}
+	first, err := config.ToMiddleware()
+	require.NoError(t, err)
+	config.TokenLookup = "query:token"
+	_, err = config.ToMiddleware()
+	require.NoError(t, err)
+	token := signed(t, "secret")
+	assert.Equal(t, http.StatusNoContent, serveWith(first, "/", token))
+	assert.Equal(t, http.StatusUnauthorized, serveWith(first, "/?token="+token, ""))
 }

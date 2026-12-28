@@ -22,6 +22,7 @@ import (
 
 	"code.jonnify.com/mx-echo/v7"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/net/websocket"
 )
 
@@ -1351,4 +1352,28 @@ func TestProxyWebSocketXForwardedFor(t *testing.T) {
 				"prior X-Forwarded-For entries must be preserved before the appended RealIP")
 		})
 	}
+}
+
+func TestProxyKeepsSharedRegexRewriteIsolated(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.URL.Path))
+	}))
+	defer upstream.Close()
+	target, err := url.Parse(upstream.URL)
+	require.NoError(t, err)
+	shared := map[*regexp.Regexp]string{regexp.MustCompile("^/common$"): "/new"}
+	proxy := func(from string) echo.MiddlewareFunc {
+		return ProxyWithConfig(ProxyConfig{
+			Balancer: NewRoundRobinBalancer([]*ProxyTarget{{URL: target}}), Rewrite: map[string]string{from: "/new"}, RegexRewrite: shared,
+		})
+	}
+	e := echo.New()
+	e.Use(proxy("/one"))
+	_ = proxy("/two")
+	for path, want := range map[string]string{"/common": "/new", "/one": "/new", "/two": "/two"} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, want, rec.Body.String(), path)
+	}
+	assert.Len(t, shared, 1)
 }

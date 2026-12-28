@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"code.jonnify.com/mx-echo/v7"
 	"code.jonnify.com/mx-echo/v7/middleware"
@@ -30,9 +31,8 @@ type Config struct {
 	// function. ErrorHandler is executed with last missing (ErrExtractionValueMissing) or an invalid key.
 	// It may be used to define a custom JWT error.
 	//
-	// Note: when error handler swallows the error (returns nil) middleware continues handler chain execution towards handler.
-	// This is useful in cases when portion of your site/api is publicly accessible and has extra features for authorized users
-	// In that case you can use ErrorHandler to set default public JWT token value to request and continue with handler chain.
+	// Note: when the error handler returns nil, the handler runs only if ContinueOnIgnoredError is set; without it the
+	// answer is an empty 200. The error is never nil.
 	ErrorHandler func(c *echo.Context, err error) error
 
 	// ContinueOnIgnoredError allows the next middleware/handler to be called when ErrorHandler decides to
@@ -50,7 +50,7 @@ type Config struct {
 	// This is one of the three options to provide a token validation key.
 	// The order of precedence is a user-defined KeyFunc, SigningKeys and SigningKey.
 	// Required if neither user-defined KeyFunc nor SigningKeys is provided.
-	// An empty []byte is refused: anybody can sign a token with the empty key.
+	// An empty []byte is refused, also in a jwt.VerificationKeySet: anybody can sign a token with the empty key.
 	SigningKey interface{}
 
 	// Map of signing keys to validate token with kid field usage.
@@ -74,12 +74,13 @@ type Config struct {
 	// The order of precedence is a user-defined KeyFunc, SigningKeys and SigningKey.
 	// Required if neither SigningKeys nor SigningKey is provided.
 	// Not used if custom ParseTokenFunc is set.
+	// A token for which it returns an empty []byte is refused.
 	// Default to an internal implementation verifying the signing algorithm and selecting the proper key.
 	KeyFunc jwt.Keyfunc
 
 	// TokenLookup is a string in the form of "<source>:<name>" or "<source>:<name>,<source>:<name>" that is used
 	// to extract token from the request.
-	// Optional. Default value "header:Authorization".
+	// Optional. Default value "header:Authorization:Bearer ". A lookup in which no source is known is refused.
 	// Possible values:
 	// - "header:<name>" or "header:<name>:<cut-prefix>"
 	// 			`<cut-prefix>` is argument value to cut/trim prefix of the extracted value. This is useful if header
@@ -228,7 +229,11 @@ func (config Config) ToMiddleware() (echo.MiddlewareFunc, error) {
 		return nil, ceErr
 	}
 	if len(config.TokenLookupFuncs) > 0 {
-		extractors = append(config.TokenLookupFuncs, extractors...)
+		extractors = append(slices.Clip(config.TokenLookupFuncs), extractors...) // never into the caller's array
+	}
+
+	if len(extractors) == 0 {
+		return nil, fmt.Errorf("jwt middleware: no known source in the token lookup %q", config.TokenLookup)
 	}
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
@@ -272,6 +277,8 @@ func (config Config) ToMiddleware() (echo.MiddlewareFunc, error) {
 				err = &TokenParsingError{Err: lastTokenErr}
 			} else if lastExtractorErr != nil {
 				err = &TokenExtractionError{Err: lastExtractorErr}
+			} else { // an extractor of the caller found nothing and said nothing
+				err = &TokenExtractionError{Err: ErrJWTMissing}
 			}
 			if config.ErrorHandler != nil {
 				tmpErr := config.ErrorHandler(c, err)
@@ -313,7 +320,13 @@ func (config Config) defaultKeyFunc(token *jwt.Token) (interface{}, error) {
 //
 // error returns TokenError.
 func (config Config) defaultParseTokenFunc(c *echo.Context, auth string) (interface{}, error) {
-	token, err := jwt.ParseWithClaims(auth, config.NewClaimsFunc(c), config.KeyFunc)
+	token, err := jwt.ParseWithClaims(auth, config.NewClaimsFunc(c), func(token *jwt.Token) (any, error) {
+		key, err := config.KeyFunc(token)
+		if err == nil && emptyKey(key) {
+			return nil, errors.New("the signing key is empty")
+		}
+		return key, err
+	})
 	if err != nil {
 		return nil, &TokenError{Token: token, Err: err}
 	}
@@ -323,8 +336,14 @@ func (config Config) defaultParseTokenFunc(c *echo.Context, auth string) (interf
 	return token, nil
 }
 
-// emptyKey reports a key of no bytes, as an environment variable that is not set gives: anybody can sign with it.
+// emptyKey reports a key of no bytes, as an environment variable that is not set gives: anybody can sign with it. A set
+// is empty when one of its keys is, because a token needs to match only one of them.
 func emptyKey(key any) bool {
-	b, ok := key.([]byte)
-	return ok && len(b) == 0
+	switch key := key.(type) {
+	case []byte:
+		return len(key) == 0
+	case jwt.VerificationKeySet:
+		return len(key.Keys) == 0 || slices.ContainsFunc(key.Keys, func(k jwt.VerificationKey) bool { return emptyKey(k) })
+	}
+	return false
 }

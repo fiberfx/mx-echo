@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -64,4 +65,24 @@ func TestPushGatewayClosesEachAnswer(t *testing.T) {
 		}),
 	})
 	assert.Equal(t, sent.Load(), closed.Load())
+}
+
+// A gateway that sends the status and holds the body must not stop the pushes after it.
+func TestPushGatewayThatHoldsTheBodyDoesNotStopThePushes(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var pushes atomic.Int32
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if pushes.Add(1) == 3 {
+			cancel()
+		}
+		w.WriteHeader(http.StatusOK)
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	defer gateway.Close()
+	_ = RunPushGatewayGatherer(ctx, PushGatewayConfig{
+		PushGatewayURL: gateway.URL, PushInterval: time.Millisecond, Gatherer: prometheus.NewRegistry(),
+	})
+	assert.GreaterOrEqual(t, pushes.Load(), int32(3))
 }
